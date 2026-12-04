@@ -13,10 +13,13 @@ import {
   type ResponseStreamingMode,
   type TtsMode,
 } from "../../app/stores/settings-store.js";
-import { t } from "../../i18n/index.js";
+import { getLocale, getLocaleOptions, t } from "../../i18n/index.js";
 
 export const SETTINGS_CALLBACK_PREFIX = "settings:";
 export const SETTINGS_PERSONA_CALLBACK = `${SETTINGS_CALLBACK_PREFIX}persona`;
+export const SETTINGS_LANGUAGE_CALLBACK = `${SETTINGS_CALLBACK_PREFIX}language`;
+export const SETTINGS_LANGUAGE_BACK_CALLBACK = `${SETTINGS_CALLBACK_PREFIX}language_back`;
+export const SETTINGS_LANGUAGE_SELECT_PREFIX = `${SETTINGS_CALLBACK_PREFIX}language:`;
 export const SETTINGS_COMPACT_OUTPUT_CALLBACK = `${SETTINGS_CALLBACK_PREFIX}compact_output`;
 export const SETTINGS_DELETE_PROGRESS_ON_FINISH_CALLBACK = `${SETTINGS_CALLBACK_PREFIX}delete_progress_on_finish`;
 export const SETTINGS_TOOL_DETAILS_CALLBACK = `${SETTINGS_CALLBACK_PREFIX}tool_details`;
@@ -50,6 +53,36 @@ export function formatResponseStreamingModeValue(mode: ResponseStreamingMode): s
     : t("settings.response_streaming.edit");
 }
 
+export function formatLocaleSettingValue(): string {
+  const currentLocale = getLocale();
+  const option = getLocaleOptions().find((entry) => entry.code === currentLocale);
+  return option ? `${option.flag} ${option.label}` : currentLocale;
+}
+
+export function buildLanguageMenuView(): { text: string; keyboard: InlineKeyboard } {
+  const currentLocale = getLocale();
+  const options = getLocaleOptions();
+  const keyboard = new InlineKeyboard();
+
+  options.forEach((option, index) => {
+    const marker = option.code === currentLocale ? "✅ " : "";
+    keyboard.text(
+      `${marker}${option.flag} ${option.label}`,
+      `${SETTINGS_LANGUAGE_SELECT_PREFIX}${option.code}`,
+    );
+    if (index % 2 === 1) {
+      keyboard.row();
+    }
+  });
+
+  if (options.length % 2 === 1) {
+    keyboard.row();
+  }
+
+  keyboard.text(t("settings.language.back"), SETTINGS_LANGUAGE_BACK_CALLBACK);
+  return { text: t("settings.language.title"), keyboard };
+}
+
 export function buildSettingsMenuView(): { text: string; keyboard: InlineKeyboard } {
   const compactOutputMode = getCompactOutputMode();
   const deleteCompactProgressOnFinish = getDeleteCompactProgressOnFinish();
@@ -62,6 +95,11 @@ export function buildSettingsMenuView(): { text: string; keyboard: InlineKeyboar
   const ttsMode = getTtsMode();
   const promptQueueEnabled = getPromptQueueEnabled();
   const keyboard = new InlineKeyboard()
+    .text(
+      `${t("settings.language.label")}: ${formatLocaleSettingValue()}`,
+      SETTINGS_LANGUAGE_CALLBACK,
+    )
+    .row()
     .text(
       `${t("settings.compact_output.label")}: ${formatBooleanSettingValue(compactOutputMode)}`,
       SETTINGS_COMPACT_OUTPUT_CALLBACK,

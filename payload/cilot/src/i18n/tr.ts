@@ -159,6 +159,9 @@ export const tr: I18nDictionary = {
   "tts.failed": "⚠️ Sesli yanıt oluşturulamadı.",
 
   "settings.menu.title": "⚙️ Bot ayarları\nDeğerini değiştirmek için bir ayara dokunun:",
+  "settings.language.label": "Dil",
+  "settings.language.title": "🌐 Dil seç",
+  "settings.language.back": "⬅️ Geri",
   "settings.compact_output.label": "Kompakt çıktı modu",
   "settings.tool_details.label": "Araç ayrıntıları",
   "settings.delete_progress_on_finish.label": "Bitince ilerlemeyi sil",

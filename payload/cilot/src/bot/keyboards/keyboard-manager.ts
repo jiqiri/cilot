@@ -137,7 +137,7 @@ export class KeyboardManager {
    * Send keyboard update to user
    * Implements debouncing to avoid rate limits
    */
-  public async sendKeyboardUpdate(chatId?: number): Promise<void> {
+  public async sendKeyboardUpdate(chatId?: number, force = false): Promise<void> {
     if (!this.api) {
       logger.warn("[KeyboardManager] API not initialized");
       return;
@@ -149,9 +149,10 @@ export class KeyboardManager {
       return;
     }
 
-    // Debounce: don't update more frequently than UPDATE_DEBOUNCE_MS
+    // Debounce: don't update more frequently than UPDATE_DEBOUNCE_MS. A language change
+    // forces the update because the labels themselves changed, not just their values.
     const now = Date.now();
-    if (now - this.lastUpdateTime < this.UPDATE_DEBOUNCE_MS) {
+    if (!force && now - this.lastUpdateTime < this.UPDATE_DEBOUNCE_MS) {
       logger.debug("[KeyboardManager] Update debounced");
       return;
     }

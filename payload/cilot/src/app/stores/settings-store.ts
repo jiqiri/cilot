@@ -11,6 +11,7 @@ import type {
   UserSettings,
 } from "../types/settings.js";
 import { PER_USER_SETTING_KEYS } from "../types/settings.js";
+import { resolveSupportedLocale, setUserLocaleResolver, type Locale } from "../../i18n/index.js";
 import { config } from "../../config.js";
 import { getRuntimePaths } from "../../runtime/paths.js";
 import { logger } from "../../utils/logger.js";
@@ -210,6 +211,12 @@ function activeSlice(): UserSettings {
   const created: UserSettings = {};
   settingsRoot.users[key] = created;
   return created;
+}
+
+// Locale lookup runs on every `t()` call, so it must not create a settings slice for an
+// account that has never written one.
+function peekActiveSlice(): UserSettings | undefined {
+  return settingsRoot.users?.[userKey(currentUserId())];
 }
 
 function persist(): Promise<void> {
@@ -527,6 +534,15 @@ export function clearCurrentModel(): void {
   void persist();
 }
 
+export function getUserLocale(): Locale | null {
+  return resolveSupportedLocale(peekActiveSlice()?.locale);
+}
+
+export function setUserLocale(locale: Locale): void {
+  activeSlice().locale = locale;
+  void persist();
+}
+
 export function getPinnedMessageId(): number | undefined {
   return activeSlice().pinnedMessageId;
 }
@@ -736,3 +752,5 @@ export async function loadSettings(): Promise<void> {
     void persist();
   }
 }
+
+setUserLocaleResolver(() => getUserLocale());

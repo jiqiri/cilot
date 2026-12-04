@@ -23,10 +23,11 @@ import {
   setShowThinkingContent,
   setShowToolDetails,
   setTtsMode,
+  setUserLocale,
   type ResponseStreamingMode,
   type TtsMode,
 } from "../../app/stores/settings-store.js";
-import { t } from "../../i18n/index.js";
+import { resolveSupportedLocale, t } from "../../i18n/index.js";
 import { logger } from "../../utils/logger.js";
 import {
   appendInlineMenuCancelButton,
@@ -34,12 +35,16 @@ import {
   ensureActiveInlineMenu,
 } from "../menus/inline-menu.js";
 import {
+  buildLanguageMenuView,
   buildSettingsMenuView,
   SETTINGS_ASSISTANT_FOOTER_CALLBACK,
   SETTINGS_CALLBACK_PREFIX,
   SETTINGS_COMPACT_OUTPUT_CALLBACK,
   SETTINGS_DELETE_PROGRESS_ON_FINISH_CALLBACK,
   SETTINGS_DIFF_FILES_CALLBACK,
+  SETTINGS_LANGUAGE_BACK_CALLBACK,
+  SETTINGS_LANGUAGE_CALLBACK,
+  SETTINGS_LANGUAGE_SELECT_PREFIX,
   SETTINGS_PIN_SESSION_DASHBOARD_CALLBACK,
   SETTINGS_PROMPT_QUEUE_CALLBACK,
   SETTINGS_RESPONSE_STREAMING_CALLBACK,
@@ -77,7 +82,10 @@ function getNextResponseStreamingMode(mode: ResponseStreamingMode): ResponseStre
   return mode === "edit" ? "draft" : "edit";
 }
 
-export type SettingsCallbackDeps = Pick<AppContainer, "interactionManager" | "pinnedMessageManager">;
+export type SettingsCallbackDeps = Pick<
+  AppContainer,
+  "interactionManager" | "keyboardManager" | "pinnedMessageManager"
+>;
 
 export async function handleSettingsCallback(
   ctx: Context,
@@ -102,6 +110,46 @@ export async function handleSettingsCallback(
   }
 
   try {
+    if (callbackData === SETTINGS_LANGUAGE_CALLBACK) {
+      const { text, keyboard } = buildLanguageMenuView();
+      await ctx.answerCallbackQuery();
+      await ctx.editMessageText(text, { reply_markup: keyboard });
+      return true;
+    }
+
+    if (callbackData === SETTINGS_LANGUAGE_BACK_CALLBACK) {
+      const { text, keyboard } = buildSettingsMenuView();
+      await ctx.answerCallbackQuery();
+      await ctx.editMessageText(text, {
+        reply_markup: appendInlineMenuCancelButton(keyboard, "settings"),
+      });
+      return true;
+    }
+
+    if (callbackData.startsWith(SETTINGS_LANGUAGE_SELECT_PREFIX)) {
+      const locale = resolveSupportedLocale(
+        callbackData.slice(SETTINGS_LANGUAGE_SELECT_PREFIX.length),
+      );
+      if (!locale) {
+        await ctx.answerCallbackQuery({ text: t("callback.processing_error") });
+        return true;
+      }
+
+      setUserLocale(locale);
+      const { text, keyboard } = buildSettingsMenuView();
+      await ctx.answerCallbackQuery({ text: t("settings.saved") });
+      await ctx.editMessageText(text, {
+        reply_markup: appendInlineMenuCancelButton(keyboard, "settings"),
+      });
+
+      const chatId = ctx.chat?.id;
+      if (ctx.api && chatId !== undefined) {
+        deps.keyboardManager.initialize(ctx.api, chatId);
+        await deps.keyboardManager.sendKeyboardUpdate(chatId, true);
+      }
+      return true;
+    }
+
     if (callbackData === SETTINGS_COMPACT_OUTPUT_CALLBACK) {
       setCompactOutputMode(!getCompactOutputMode());
       const { text, keyboard } = buildSettingsMenuView();

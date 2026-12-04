@@ -158,6 +158,9 @@ export const ar: I18nDictionary = {
   "tts.failed": "⚠️ تعذر إنشاء الرد الصوتي.",
 
   "settings.menu.title": "⚙️ إعدادات البوت\nاضغط على إعداد لتبديل قيمته:",
+  "settings.language.label": "اللغة",
+  "settings.language.title": "🌐 اختر اللغة",
+  "settings.language.back": "⬅️ رجوع",
   "settings.compact_output.label": "وضع الإخراج المختصر",
   "settings.tool_details.label": "تفاصيل الأدوات",
   "settings.delete_progress_on_finish.label": "حذف التقدم عند الانتهاء",

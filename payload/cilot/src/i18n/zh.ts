@@ -145,6 +145,9 @@ export const zh: I18nDictionary = {
   "tts.failed": "⚠️ 生成语音回复失败。",
 
   "settings.menu.title": "⚙️ 机器人设置\n点按设置项以切换其值：",
+  "settings.language.label": "语言",
+  "settings.language.title": "🌐 选择语言",
+  "settings.language.back": "⬅️ 返回",
   "settings.compact_output.label": "紧凑输出模式",
   "settings.tool_details.label": "工具详情",
   "settings.delete_progress_on_finish.label": "完成后删除进度",

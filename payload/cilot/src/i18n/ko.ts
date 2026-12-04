@@ -165,6 +165,9 @@ export const ko: I18nDictionary = {
   "tts.failed": "⚠️ 음성 답변 생성에 실패했습니다.",
 
   "settings.menu.title": "⚙️ 봇 설정\n항목을 탭하여 값을 전환하세요:",
+  "settings.language.label": "언어",
+  "settings.language.title": "🌐 언어 선택",
+  "settings.language.back": "⬅️ 뒤로",
   "settings.compact_output.label": "간결 출력 모드",
   "settings.tool_details.label": "도구 세부정보",
   "settings.delete_progress_on_finish.label": "완료 시 진행 삭제",

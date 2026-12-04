@@ -8,6 +8,7 @@ import { getRuntimePaths, type RuntimePaths } from "./paths.js";
 import {
   getLocale,
   getLocaleOptions,
+  resetRuntimeLocale,
   resolveSupportedLocale,
   setRuntimeLocale,
   t,
@@ -624,9 +625,11 @@ export async function ensureRuntimeConfigForStart(): Promise<void> {
 
   process.stdout.write(t("runtime.wizard.not_configured_starting"));
   await runWizardAndPersist(runtimePaths);
+  resetRuntimeLocale();
 }
 
 export async function runConfigWizardCommand(): Promise<void> {
   const runtimePaths = getRuntimePaths();
   await runWizardAndPersist(runtimePaths);
+  resetRuntimeLocale();
 }

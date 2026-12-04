@@ -169,6 +169,9 @@ export const it: I18nDictionary = {
   "tts.failed": "⚠️ Generazione della risposta audio non riuscita.",
 
   "settings.menu.title": "⚙️ Impostazioni del bot\nPremi su un'impostazione per cambiarne il valore:",
+  "settings.language.label": "Lingua",
+  "settings.language.title": "🌐 Scegli la lingua",
+  "settings.language.back": "⬅️ Indietro",
   "settings.compact_output.label": "Modalità output compatta",
   "settings.tool_details.label": "Dettagli strumenti",
   "settings.delete_progress_on_finish.label": "Elimina progresso al termine",

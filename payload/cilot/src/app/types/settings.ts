@@ -1,3 +1,4 @@
+import type { Locale } from "../../i18n/index.js";
 import type { ModelInfo } from "./model.js";
 import type { ProjectInfo } from "./project.js";
 import type { SessionDirectoryCacheInfo, SessionInfo } from "./session.js";
@@ -20,6 +21,7 @@ export interface UserSettings {
   currentSession?: SessionInfo | undefined;
   currentAgent?: string | undefined;
   currentModel?: ModelInfo | undefined;
+  locale?: Locale | undefined;
   pinnedMessageId?: number | undefined;
   ttsMode?: "off" | "all" | "auto" | undefined;
   compactOutputMode?: boolean | undefined;
@@ -57,6 +59,7 @@ export const PER_USER_SETTING_KEYS: readonly PerUserSettingKey[] = [
   "currentSession",
   "currentAgent",
   "currentModel",
+  "locale",
   "pinnedMessageId",
   "ttsMode",
   "compactOutputMode",

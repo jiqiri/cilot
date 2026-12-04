@@ -159,6 +159,9 @@ export const vi: I18nDictionary = {
   "tts.failed": "⚠️ Không tạo được câu trả lời âm thanh.",
 
   "settings.menu.title": "⚙️ Cài đặt bot\nBấm vào một mục để đổi giá trị:",
+  "settings.language.label": "Ngôn ngữ",
+  "settings.language.title": "🌐 Chọn ngôn ngữ",
+  "settings.language.back": "⬅️ Quay lại",
   "settings.compact_output.label": "Chế độ kết quả gọn",
   "settings.tool_details.label": "Chi tiết tool",
   "settings.delete_progress_on_finish.label": "Xoá tiến trình khi hoàn tất",

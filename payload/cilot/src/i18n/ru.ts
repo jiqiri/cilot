@@ -156,6 +156,9 @@ export const ru: I18nDictionary = {
   "tts.failed": "⚠️ Не удалось создать аудиоответ.",
 
   "settings.menu.title": "⚙️ Настройки бота\nНажмите на параметр, чтобы переключить его значение:",
+  "settings.language.label": "Язык",
+  "settings.language.title": "🌐 Выберите язык",
+  "settings.language.back": "⬅️ Назад",
   "settings.compact_output.label": "Компактный вывод",
   "settings.tool_details.label": "Детали инструментов",
   "settings.delete_progress_on_finish.label": "Удалять прогресс по завершении",

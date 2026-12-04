@@ -165,6 +165,9 @@ export const id: I18nDictionary = {
   "tts.failed": "⚠️ Gagal membuat balasan audio.",
 
   "settings.menu.title": "⚙️ Pengaturan bot\nKetuk pengaturan untuk mengubah nilainya:",
+  "settings.language.label": "Bahasa",
+  "settings.language.title": "🌐 Pilih bahasa",
+  "settings.language.back": "⬅️ Kembali",
   "settings.compact_output.label": "Mode output ringkas",
   "settings.tool_details.label": "Detail tool",
   "settings.delete_progress_on_finish.label": "Hapus progres saat selesai",

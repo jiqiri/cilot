@@ -154,6 +154,9 @@ export const en = {
   "tts.failed": "⚠️ Failed to generate audio reply.",
 
   "settings.menu.title": "⚙️ Bot settings\nTap a setting to toggle its value:",
+  "settings.language.label": "Language",
+  "settings.language.title": "🌐 Choose language",
+  "settings.language.back": "⬅️ Back",
   "settings.compact_output.label": "Compact output mode",
   "settings.tool_details.label": "Tool details",
   "settings.delete_progress_on_finish.label": "Delete progress on finish",

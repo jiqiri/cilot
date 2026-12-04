@@ -165,6 +165,9 @@ export const pt: I18nDictionary = {
 
   "settings.menu.title":
     "⚙️ Configurações do bot\nToque em uma configuração para alternar seu valor:",
+  "settings.language.label": "Idioma",
+  "settings.language.title": "🌐 Escolher idioma",
+  "settings.language.back": "⬅️ Voltar",
   "settings.compact_output.label": "Modo de saída compacta",
   "settings.tool_details.label": "Detalhes das ferramentas",
   "settings.delete_progress_on_finish.label": "Apagar progresso ao terminar",
