@@ -90,6 +90,11 @@ export const ar: I18nDictionary = {
     "⚠️ الجلسة النشطة مرتبطة بمشروع مختلف، لذلك تمت إعادة ضبطها. استخدم /sessions لاختيار جلسة أو /new لبدء جلسة جديدة.",
   "bot.prompt_send_error": "تعذر إرسال الطلب إلى OpenCode.",
   "bot.session_error": "🔴 أعاد OpenCode الخطأ التالي: {message}",
+  "bot.free_limit": "⚠️ وصل النموذج المجاني إلى حد الجلسة في OpenCode. هذا حد يومي من المزود وليس خطأ في Cilot. يمكنك متابعة المحادثة في جلسة جديدة بنفس السياق.\n\nتتم إعادة الضبط حوالي {reset}.",
+  "bot.free_limit_reset_unknown": "إعادة الضبط اليومية التالية",
+  "bot.free_limit_continue": "▶️ المتابعة في جلسة جديدة",
+  "bot.free_limit_recovery_started": "▶️ جارٍ المتابعة في جلسة جديدة: {title}",
+  "bot.free_limit_recovery_failed": "🔴 تعذرت المتابعة في جلسة جديدة. جرّب /new أو غيّر النموذج عبر /model.",
   "bot.assistant_reply_undelivered":
     "⚠️ The last assistant reply could not be delivered. Send your message again if you still need it.",
   "bot.stale_messages_skipped":

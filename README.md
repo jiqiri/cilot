@@ -189,7 +189,7 @@ POSTIZ_MCP_URL=https://postiz.example.com/api/public/v1/mcp
 POSTIZ_MCP_TOKEN=your-bearer-token
 # Default model
 OPENCODE_MODEL_PROVIDER=opencode
-OPENCODE_MODEL_ID=space-bunny-free
+OPENCODE_MODEL_ID=deepseek-v4.1-flash-free
 ```
 
 ```bash

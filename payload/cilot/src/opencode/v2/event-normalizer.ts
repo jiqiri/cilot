@@ -529,11 +529,21 @@ export class V2EventNormalizer {
   ): V1EventLike[] {
     const error = asRecord(data.error);
     const name = error ? asString(error.type) ?? "unknown" : "unknown";
+    // The free-tier error carries the reset delay and would otherwise be lost:
+    // the normalized event only keeps a message. The bot uses it to tell the
+    // user when the session allowance comes back.
+    const retryAfterMs = error ? asNumber(error.retryAfterMs) : undefined;
 
     return [
       this.emit("session.error", {
         sessionID,
-        error: { name, data: { message: errorMessage(data.error) } },
+        error: {
+          name,
+          data: {
+            message: errorMessage(data.error),
+            ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+          },
+        },
       }),
       this.emit("session.idle", { sessionID }),
       this.status("idle", sessionID),

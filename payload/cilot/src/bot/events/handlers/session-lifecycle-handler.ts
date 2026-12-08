@@ -1,11 +1,23 @@
-import { t } from "../../../i18n/index.js";
+import { getDateLocale, t } from "../../../i18n/index.js";
 import { logger } from "../../../utils/logger.js";
 import {
+  getActiveSettingsUser,
   getDeleteCompactProgressOnFinish,
   getShowAssistantRunFooter,
 } from "../../../app/stores/settings-store.js";
 import { markAttachedSessionIdle } from "../../../app/services/attach-service.js";
+import { getCurrentSession } from "../../../app/services/session-service.js";
 import { shouldSuppressUserAbortSessionError } from "../../../app/managers/abort-suppression-manager.js";
+import {
+  createFreeLimitRecovery,
+  getLastPrompt,
+  holdSessionForFreeLimit,
+  isRecentlyRecoveredSession,
+} from "../../../app/managers/prompt-recovery-manager.js";
+import {
+  getFreeLimitRetryAfterMs,
+  isFreeLimitError,
+} from "../../../utils/opencode-error.js";
 import { formatAssistantRunFooter } from "../../../app/formatters/assistant-run-footer-formatter.js";
 import { clearPromptResponseMode } from "../../handlers/prompt.js";
 import { dispatchNextQueuedPrompt } from "../../handlers/prompt-queue-dispatch.js";
@@ -18,6 +30,24 @@ import {
 } from "./handler-context.js";
 
 const SESSION_RETRY_PREFIX = "🔁";
+
+/**
+ * The provider reports the reset as a duration, not a clock time. Show a date
+ * too because a limit hit late in the day usually resets on the next one.
+ */
+function formatFreeLimitReset(retryAfterMs: number | null): string {
+  if (!retryAfterMs) {
+    return t("bot.free_limit_reset_unknown");
+  }
+
+  return new Intl.DateTimeFormat(getDateLocale(), {
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZoneName: "short",
+  }).format(new Date(Date.now() + retryAfterMs));
+}
 
 type SessionLifecycleDeps = EventHandlerDeps<
   | "assistantRunState"
@@ -103,7 +133,7 @@ export function registerSessionLifecycleHandlers(deps: SessionLifecycleDeps): vo
     }
   });
 
-  summaryAggregator.setOnSessionError(async (sessionId, message) => {
+  summaryAggregator.setOnSessionError(async (sessionId, message, error) => {
     await markAttachedSessionIdle(sessionId, deps);
     runtime.clearToolTracking(sessionId, "session_error");
 
@@ -142,6 +172,57 @@ export function registerSessionLifecycleHandlers(deps: SessionLifecycleDeps): vo
       deps.foregroundSessionState.markIdle(sessionId);
       await deps.scheduledTaskRuntime.flushDeferredDeliveries();
       return;
+    }
+
+    if (isFreeLimitError(error)) {
+      const currentSession = getCurrentSession();
+      const prompt = getLastPrompt(sessionId);
+
+      // A background or scheduled run has no prompt to replay, and a session
+      // that is no longer current must not replace what the user is looking at.
+      // A just-recovered session that fails immediately would fork in a loop,
+      // so it falls through to the normal error and waits for the window to end.
+      if (currentSession?.id === sessionId && prompt && !isRecentlyRecoveredSession(sessionId)) {
+        holdSessionForFreeLimit(sessionId);
+        const recovery = createFreeLimitRecovery({
+          sessionId,
+          directory: currentSession.directory,
+          chatId: destination.chatId,
+          userId: getActiveSettingsUser(),
+          retryAfterMs: getFreeLimitRetryAfterMs(error),
+        });
+
+        logger.info(
+          `[Bot] Free limit reached; offered recovery token=${recovery.token} session=${sessionId}`,
+        );
+
+        await runtime.delivery
+          .sendText(
+            destination,
+            t("bot.free_limit", { reset: formatFreeLimitReset(recovery.retryAfterMs) }),
+            {
+              reply_markup: {
+                inline_keyboard: [
+                  [
+                    {
+                      text: t("bot.free_limit_continue"),
+                      callback_data: `quota:continue:${recovery.token}`,
+                    },
+                  ],
+                ],
+              },
+            },
+          )
+          .catch((err) => {
+            logger.error("[Bot] Failed to send free-limit recovery message:", err);
+          });
+
+        deps.foregroundSessionState.markIdle(sessionId);
+        await deps.scheduledTaskRuntime.flushDeferredDeliveries();
+        // The queued prompts stay queued; dispatchNextQueuedPrompt checks the
+        // hold and resumes once a fresh session is attached.
+        return;
+      }
     }
 
     await runtime.delivery

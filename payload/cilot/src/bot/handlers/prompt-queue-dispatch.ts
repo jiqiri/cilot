@@ -1,4 +1,6 @@
 import { getActiveSettingsUser } from "../../app/stores/settings-store.js";
+import { getCurrentSession } from "../../app/services/session-service.js";
+import { isSessionFreeLimitHeld } from "../../app/managers/prompt-recovery-manager.js";
 import type { Context } from "grammy";
 import {
   MAX_QUEUED_PROMPTS,
@@ -160,6 +162,14 @@ function formatQueuedMediaLimit(): string {
  */
 export async function dispatchNextQueuedPrompt(): Promise<void> {
   const context = queuedPromptContexts.get(queuedContextKey()) ?? null;
+
+  // A session that just hit the free limit cannot accept the next queued prompt.
+  // Leave it queued so it runs after the user continues in a fresh session.
+  const currentSession = getCurrentSession();
+  if (currentSession && isSessionFreeLimitHeld(currentSession.id)) {
+    return;
+  }
+
   if (
     dispatchInFlight ||
     promptQueue.size(getActiveSettingsUser()) === 0 ||

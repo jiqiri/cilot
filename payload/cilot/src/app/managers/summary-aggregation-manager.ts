@@ -152,7 +152,7 @@ type SubagentCallback = (sessionId: string, subagents: SubagentInfo[]) => void;
 
 type SessionCompactedCallback = (sessionId: string, directory: string) => void;
 
-type SessionErrorCallback = (sessionId: string, message: string) => void;
+type SessionErrorCallback = (sessionId: string, message: string, error?: unknown) => void;
 
 export interface SessionRetryInfo {
   sessionId: string;
@@ -2246,7 +2246,7 @@ export class SummaryAggregator {
     if (this.onSessionErrorCallback) {
       const callback = this.onSessionErrorCallback;
       setImmediate(() => {
-        callback(sessionID, message);
+        callback(sessionID, message, error);
       });
     }
   }

@@ -8,7 +8,12 @@ import {
   setCurrentSession,
 } from "../../app/services/session-service.js";
 import { ingestSessionInfoForCache } from "../../app/services/session-cache-service.js";
-import { getCurrentProject, getTtsMode, getActivePersonaId } from "../../app/stores/settings-store.js";
+import {
+  getCurrentProject,
+  getTtsMode,
+  getActivePersonaId,
+  getActiveSettingsUser,
+} from "../../app/stores/settings-store.js";
 import { ensureActivePersonaForTurn } from "../../app/services/persona-service.js";
 import { getStoredAgent, resolveProjectAgent } from "../../app/services/agent-selection-service.js";
 import { getStoredModel } from "../../app/services/model-selection-service.js";
@@ -38,6 +43,11 @@ import {
   supportsInput,
 } from "../../app/services/model-capabilities-service.js";
 import type { IncomingPrompt } from "../../app/types/prompt.js";
+import {
+  clearFreeLimitRecoveriesForSession,
+  releaseSessionFreeLimitHold,
+  rememberLastPrompt,
+} from "../../app/managers/prompt-recovery-manager.js";
 
 /** Module-level references for async callbacks that don't have ctx. */
 let botInstance: Bot<Context> | null = null;
@@ -255,6 +265,13 @@ export async function processUserPrompt(
     );
   }
 
+  // A new prompt supersedes any "continue in a new session" button still on
+  // screen for this session: its stored prompt is older than what is being sent.
+  // Releasing the hold lets this one attempt through; if the limit is still
+  // there the error path holds it again.
+  clearFreeLimitRecoveriesForSession(currentSession.id);
+  releaseSessionFreeLimitHold(currentSession.id);
+
   await attachToSession({
     ...deps,
     chatId: ctx.chat!.id,
@@ -339,6 +356,20 @@ export async function processUserPrompt(
         parts.unshift({ type: "text", text: attachmentText });
       }
     }
+
+    // Remember the user-facing prompt, not the assembled parts: replaying through
+    // processUserPrompt must run the photo/attachment preparation again. A pending
+    // /ls attachment is already resolved above, so it is carried as a file part.
+    rememberLastPrompt(currentSession.id, {
+      input: {
+        text: input.text,
+        fileParts: attachmentPart ? [...input.fileParts, attachmentPart] : input.fileParts,
+        photos: input.photos,
+      },
+      responseMode,
+      userId: getActiveSettingsUser(),
+      createdAt: Date.now(),
+    });
 
     // Counted from `parts` rather than `fileParts`: a file attached through /ls is added
     // above and would otherwise be missing from the logs.

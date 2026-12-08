@@ -79,6 +79,11 @@ export const zh: I18nDictionary = {
     "⚠️ 活动会话与所选项目不匹配，因此已重置。使用 /sessions 选择一个会话，或 /new 创建新会话。",
   "bot.prompt_send_error": "向 OpenCode 发送请求失败。",
   "bot.session_error": "🔴 OpenCode 返回错误：{message}",
+  "bot.free_limit": "⚠️ 免费模型已达到 OpenCode 的每会话上限。这是提供商侧的每日限制，不是 Cilot 的 bug。你可以在新会话中继续对话，并保留相同的上下文。\n\n大约在 {reset} 重置。",
+  "bot.free_limit_reset_unknown": "下一次每日重置",
+  "bot.free_limit_continue": "▶️ 在新会话中继续",
+  "bot.free_limit_recovery_started": "▶️ 正在新会话中继续：{title}",
+  "bot.free_limit_recovery_failed": "🔴 无法在新会话中继续。请尝试 /new 或使用 /model 切换模型。",
   "bot.assistant_reply_undelivered":
     "⚠️ The last assistant reply could not be delivered. Send your message again if you still need it.",
   "bot.stale_messages_skipped":

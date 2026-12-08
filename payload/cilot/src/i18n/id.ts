@@ -94,6 +94,11 @@ export const id: I18nDictionary = {
     "⚠️ Sesi aktif tidak cocok dengan proyek yang dipilih, jadi sesi direset. Gunakan /sessions untuk memilih atau /new untuk membuat sesi baru.",
   "bot.prompt_send_error": "Gagal mengirim prompt ke OpenCode.",
   "bot.session_error": "🔴 OpenCode mengembalikan kesalahan: {message}",
+  "bot.free_limit": "⚠️ Model gratis mencapai batas per sesi OpenCode. Ini batas harian dari penyedia, bukan bug Cilot. Kamu bisa melanjutkan percakapan di sesi baru dengan konteks yang sama.\n\nDireset sekitar {reset}.",
+  "bot.free_limit_reset_unknown": "reset harian berikutnya",
+  "bot.free_limit_continue": "▶️ Lanjutkan di sesi baru",
+  "bot.free_limit_recovery_started": "▶️ Melanjutkan di sesi baru: {title}",
+  "bot.free_limit_recovery_failed": "🔴 Tidak bisa melanjutkan di sesi baru. Coba /new atau ganti model dengan /model.",
   "bot.assistant_reply_undelivered":
     "⚠️ Balasan terakhir dari asisten tidak berhasil dikirim. Kirim ulang pesanmu jika masih membutuhkannya.",
   "bot.stale_messages_skipped":

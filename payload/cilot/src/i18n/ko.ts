@@ -96,6 +96,11 @@ export const ko: I18nDictionary = {
     "⚠️ 활성 세션이 선택한 프로젝트와 일치하지 않아 초기화되었습니다. /sessions에서 세션을 선택하거나 /new로 새 세션을 만들어 주세요.",
   "bot.prompt_send_error": "OpenCode에 요청을 보내지 못했습니다.",
   "bot.session_error": "🔴 OpenCode 오류가 발생했습니다: {message}",
+  "bot.free_limit": "⚠️ 무료 모델이 OpenCode의 세션 한도에 도달했습니다. 제공업체의 일일 한도이며 Cilot 버그가 아닙니다. 같은 컨텍스트로 새 세션에서 대화를 계속할 수 있습니다.\n\n{reset}쯤 초기화됩니다.",
+  "bot.free_limit_reset_unknown": "다음 일일 초기화",
+  "bot.free_limit_continue": "▶️ 새 세션에서 계속",
+  "bot.free_limit_recovery_started": "▶️ 새 세션에서 계속하는 중: {title}",
+  "bot.free_limit_recovery_failed": "🔴 새 세션에서 계속할 수 없습니다. /new를 시도하거나 /model로 모델을 바꾸세요.",
   "bot.assistant_reply_undelivered":
     "⚠️ The last assistant reply could not be delivered. Send your message again if you still need it.",
   "bot.stale_messages_skipped":

@@ -87,6 +87,11 @@ export const tr: I18nDictionary = {
     "⚠️ Etkin oturum seçili projeyle eşleşmediği için sıfırlandı. Birini seçmek için /sessions veya yeni oturum oluşturmak için /new kullanın.",
   "bot.prompt_send_error": "İstek OpenCode'a gönderilemedi.",
   "bot.session_error": "🔴 OpenCode bir hata döndürdü: {message}",
+  "bot.free_limit": "⚠️ Ücretsiz model OpenCode oturum sınırına ulaştı. Bu, sağlayıcının günlük sınırıdır; Cilot hatası değildir. Aynı bağlamla yeni bir oturumda sohbete devam edebilirsiniz.\n\n{reset} civarında sıfırlanır.",
+  "bot.free_limit_reset_unknown": "bir sonraki günlük sıfırlama",
+  "bot.free_limit_continue": "▶️ Yeni oturumda devam et",
+  "bot.free_limit_recovery_started": "▶️ Yeni oturumda devam ediliyor: {title}",
+  "bot.free_limit_recovery_failed": "🔴 Yeni oturumda devam edilemedi. /new deneyin veya /model ile model değiştirin.",
   "bot.assistant_reply_undelivered":
     "⚠️ The last assistant reply could not be delivered. Send your message again if you still need it.",
   "bot.stale_messages_skipped":

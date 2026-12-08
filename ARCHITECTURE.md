@@ -208,7 +208,7 @@ The model defaults are:
 
 ```bash
 OPENCODE_MODEL_PROVIDER="opencode"
-OPENCODE_MODEL_ID="space-bunny-free"
+OPENCODE_MODEL_ID="deepseek-v4.1-flash-free"
 ```
 
 3. Run:

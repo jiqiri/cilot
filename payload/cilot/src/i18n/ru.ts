@@ -86,6 +86,11 @@ export const ru: I18nDictionary = {
     "⚠️ Активная сессия не соответствует выбранному проекту, поэтому была сброшена. Используйте /sessions для выбора или /new для создания новой сессии.",
   "bot.prompt_send_error": "Не удалось отправить запрос в OpenCode.",
   "bot.session_error": "🔴 OpenCode вернул ошибку: {message}",
+  "bot.free_limit": "⚠️ Бесплатная модель достигла лимита сессии OpenCode. Это дневной лимит провайдера, а не ошибка Cilot. Вы можете продолжить разговор в новой сессии с тем же контекстом.\n\nСброс около {reset}.",
+  "bot.free_limit_reset_unknown": "следующий ежедневный сброс",
+  "bot.free_limit_continue": "▶️ Продолжить в новой сессии",
+  "bot.free_limit_recovery_started": "▶️ Продолжение в новой сессии: {title}",
+  "bot.free_limit_recovery_failed": "🔴 Не удалось продолжить в новой сессии. Попробуйте /new или смените модель через /model.",
   "bot.assistant_reply_undelivered":
     "⚠️ Последний ответ ассистента не удалось доставить. Отправьте сообщение ещё раз, если оно ещё нужно.",
   "bot.stale_messages_skipped":

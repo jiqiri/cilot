@@ -90,6 +90,11 @@ export const vi: I18nDictionary = {
     "⚠️ Phiên đang hoạt động không khớp với dự án đã chọn nên đã được đặt lại. Dùng /sessions để chọn, hoặc /new để tạo phiên mới.",
   "bot.prompt_send_error": "Không gửi được yêu cầu tới OpenCode.",
   "bot.session_error": "🔴 OpenCode trả về lỗi: {message}",
+  "bot.free_limit": "⚠️ Model miễn phí đã chạm giới hạn theo phiên của OpenCode. Đây là giới hạn hằng ngày từ phía nhà cung cấp, không phải lỗi Cilot. Có thể tiếp tục cuộc trò chuyện trong một phiên mới với cùng ngữ cảnh.\n\nGiới hạn sẽ đặt lại khoảng {reset}.",
+  "bot.free_limit_reset_unknown": "lần đặt lại hằng ngày tiếp theo",
+  "bot.free_limit_continue": "▶️ Tiếp tục trong phiên mới",
+  "bot.free_limit_recovery_started": "▶️ Đang tiếp tục trong phiên mới: {title}",
+  "bot.free_limit_recovery_failed": "🔴 Không thể tiếp tục trong phiên mới. Hãy thử /new hoặc đổi model bằng /model.",
   "bot.assistant_reply_undelivered":
     "⚠️ Không gửi được câu trả lời cuối cùng của trợ lý. Hãy gửi lại tin nhắn nếu bạn vẫn cần.",
   "bot.stale_messages_skipped":

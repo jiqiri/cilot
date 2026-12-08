@@ -21,6 +21,7 @@ import { handlePersonaCallback } from "./persona-callback-handler.js";
 import { handleProjectSelect } from "./project-callback-handler.js";
 import { handlePromptAttachmentCancel } from "./prompt-attachment-callback-handler.js";
 import { handleQuestionCallback } from "./question-callback-handler.js";
+import { handleQuotaRecoveryCallback } from "./quota-recovery-callback-handler.js";
 import { handleRenameCancel } from "./rename-callback-handler.js";
 import { handleSettingsCallback } from "./settings-callback-handler.js";
 import {
@@ -175,6 +176,14 @@ export function registerCallbackRouter(bot: Bot<Context>, deps: CallbackRouterDe
         name: "question",
         handlers: [(ctx) => handleQuestionCallback(ctx, container)],
         errorScope: "question",
+      },
+    ],
+    [
+      "quota",
+      {
+        name: "quota",
+        handlers: [(ctx) => handleQuotaRecoveryCallback(ctx, botDeps)],
+        errorScope: "interaction",
       },
     ],
     [

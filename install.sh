@@ -160,7 +160,7 @@ if [[ "${CF_WORKERS_AI_TOKEN-}" == *REPLACE_WITH* ]]; then
   CF_WORKERS_AI_TOKEN=""
 fi
 OPENCODE_MODEL_PROVIDER="${OPENCODE_MODEL_PROVIDER:-opencode}"
-OPENCODE_MODEL_ID="${OPENCODE_MODEL_ID:-space-bunny-free}"
+OPENCODE_MODEL_ID="${OPENCODE_MODEL_ID:-deepseek-v4.1-flash-free}"
 # How strictly social post bodies are held to plain text. "plain" makes postiz_check_post
 # reject any HTML tag, which is what stops tags being published as visible text on the
 # channels that do not render HTML. "html" allows a small supported tag set.

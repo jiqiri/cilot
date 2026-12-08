@@ -90,6 +90,11 @@ export const pt: I18nDictionary = {
     "⚠️ A sessão ativa não corresponde ao projeto selecionado, então ela foi redefinida. Use /sessions para escolher uma ou /new para criar uma nova sessão.",
   "bot.prompt_send_error": "Não foi possível enviar a solicitação ao OpenCode.",
   "bot.session_error": "🔴 O OpenCode retornou um erro: {message}",
+  "bot.free_limit": "⚠️ O modelo gratuito atingiu o limite por sessão do OpenCode. É um limite diário do provedor, não um bug do Cilot. Você pode continuar a conversa em uma nova sessão com o mesmo contexto.\n\nRedefinição por volta de {reset}.",
+  "bot.free_limit_reset_unknown": "a próxima redefinição diária",
+  "bot.free_limit_continue": "▶️ Continuar em uma nova sessão",
+  "bot.free_limit_recovery_started": "▶️ Continuando em uma nova sessão: {title}",
+  "bot.free_limit_recovery_failed": "🔴 Não foi possível continuar em uma nova sessão. Tente /new ou troque de modelo com /model.",
   "bot.assistant_reply_undelivered":
     "⚠️ The last assistant reply could not be delivered. Send your message again if you still need it.",
   "bot.stale_messages_skipped":

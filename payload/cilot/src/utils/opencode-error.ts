@@ -123,3 +123,72 @@ export function extractErrorMessage(error: unknown): string | null {
 
   return null;
 }
+
+const FREE_LIMIT_MARKERS = ["freeusagelimiterror", "free usage limit reached"];
+
+/**
+ * Whether a session error is the provider's free-tier exhaustion rather than a
+ * transient failure. The SDK keeps the provider response body as a string, so
+ * the message marker is checked as well as the normalized error type.
+ */
+export function isFreeLimitError(error: unknown): boolean {
+  const queue: unknown[] = [error];
+  const seen = new Set<unknown>();
+
+  while (queue.length > 0) {
+    const current = queue.pop();
+    if (!current || seen.has(current)) {
+      continue;
+    }
+    seen.add(current);
+
+    if (typeof current === "string") {
+      const lower = current.toLowerCase();
+      if (FREE_LIMIT_MARKERS.some((marker) => lower.includes(marker))) {
+        return true;
+      }
+      continue;
+    }
+
+    if (!isRecord(current)) {
+      continue;
+    }
+
+    if (current.type === "provider.free-limit" || current.name === "provider.free-limit") {
+      return true;
+    }
+
+    for (const key of ["message", "body", "data", "response", "error", "cause"] as const) {
+      if (current[key] !== undefined) {
+        queue.push(current[key]);
+      }
+    }
+  }
+
+  return false;
+}
+
+/**
+ * The provider sends `retryAfterMs` next to the free-limit error. It is used only
+ * to tell the user when the limit resets; recovery itself does not depend on it.
+ */
+export function getFreeLimitRetryAfterMs(error: unknown): number | null {
+  if (!isRecord(error)) {
+    return null;
+  }
+
+  const value = error.retryAfterMs;
+  if (typeof value === "number" && Number.isFinite(value) && value > 0) {
+    return value;
+  }
+
+  const data = error.data;
+  if (isRecord(data)) {
+    const nested = data.retryAfterMs;
+    if (typeof nested === "number" && Number.isFinite(nested) && nested > 0) {
+      return nested;
+    }
+  }
+
+  return null;
+}

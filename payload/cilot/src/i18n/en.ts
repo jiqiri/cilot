@@ -85,6 +85,11 @@ export const en = {
     "⚠️ Active session does not match the selected project, so it was reset. Use /sessions to pick one or /new to create a new session.",
   "bot.prompt_send_error": "Failed to send request to OpenCode.",
   "bot.session_error": "🔴 OpenCode returned an error: {message}",
+  "bot.free_limit": "⚠️ The free model reached OpenCode's per-session limit. This is a provider-side daily limit, not a Cilot bug. You can continue this conversation in a new session with the same context.\n\nResets around {reset}.",
+  "bot.free_limit_reset_unknown": "the next daily reset",
+  "bot.free_limit_continue": "▶️ Continue in a new session",
+  "bot.free_limit_recovery_started": "▶️ Continuing in a new session: {title}",
+  "bot.free_limit_recovery_failed": "🔴 Could not continue in a new session. Try /new or switch models with /model.",
   "bot.assistant_reply_undelivered":
     "⚠️ The last assistant reply could not be delivered. Send your message again if you still need it.",
   "bot.stale_messages_skipped":
