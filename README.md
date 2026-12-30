@@ -47,12 +47,16 @@ can see is decided by policy, never by what the model was asked to do.
 
 ### Publish to social platforms
 
-The bundled `postiz-social` agent is a publishing workflow, not a prompt trick:
+The bundled `social-media` agent is a publishing workflow, not a prompt trick. Common rules
+live in the `social-guidance` skill, and each configured provider adds its own skill:
 
 1. `telegram_image_generate` writes the image and reports its path.
 2. `telegram_postiz_upload_image` uploads it to the Postiz instance, because Postiz schedules
    posts from hosted URLs, not local files.
 3. `postiz_integrationSchedulePostTool` schedules the post with that URL attached.
+
+Provider MCP servers are named after the provider (`postiz_*`, `postflare_*`), so enabling
+another provider is a configuration change plus a skill rather than a new agent.
 
 Before anything is scheduled, `telegram_postiz_check_post` checks the finished copy against
 the destination. Social targets are plain text: no `<p>`, `<em>`, `<strong>` or Markdown image,
@@ -103,7 +107,7 @@ Contract and threat model: [ADDONS.md](./ADDONS.md).
   shell-capable agents, the whole filesystem, `/vault`, server control, every project.
 - **Standard account** — confined to
   `~/.local/share/tg-workspaces/users/<telegram id>/projects`, with the approved agent set
-  (`social-media`, `postiz-social`) that has no `bash`, `task`, `webfetch`, `websearch` or
+  (`social-media`) that has no `shell`, `subagent`, `webfetch`, `websearch` or
   `external_directory`.
 - **`/user`** — Add, Block or Delete an account. Block keeps the data; Delete removes the
   workspace, settings, sessions, images and grants after a confirmation.
@@ -184,9 +188,11 @@ is optional and can be added later, either by editing the file and re-running or
 # Images (Cloudflare Workers AI)
 CF_WORKERS_AI_ACCOUNT=your-account-id
 CF_WORKERS_AI_TOKEN=your-api-token
-# Social publishing (Postiz)
+# Social publishing (Postiz and/or Postflare)
 POSTIZ_MCP_URL=https://postiz.example.com/api/public/v1/mcp
 POSTIZ_MCP_TOKEN=your-bearer-token
+POSTFLARE_MCP_URL=https://postflare.example.com/mcp
+POSTFLARE_MCP_TOKEN=your-bearer-token
 # Default model
 OPENCODE_MODEL_PROVIDER=opencode
 OPENCODE_MODEL_ID=deepseek-v4.1-flash-free
@@ -259,7 +265,7 @@ replaces it.
 - Secrets live in mode-`600` files and are redacted from logs and replies.
 - The known limit is documented rather than hidden: the bot and the OpenCode server share one
   Linux user, so isolation is enforced at the application and agent layer. A standard agent
-  that gained `bash` would break it, which is why the standard agent set denies it.
+  that gained `shell` would break it, which is why the standard agent set denies it.
 
 Details and the full threat model: [ARCHITECTURE.md](./ARCHITECTURE.md#threat-model-and-limitations)
 and [USAGE.md](./USAGE.md) (Vietnamese).
@@ -279,7 +285,7 @@ and [USAGE.md](./USAGE.md) (Vietnamese).
 ├── assets/cilot-logo.png
 ├── payload/
 │   ├── cilot/                  the bot source, built with npm
-│   ├── postiz-agent/           the social-publishing agent definition
+│   ├── postiz-agent/           the social-media agent and provider skills
 │   ├── addons/mail/            the read-only IMAP add-on, built output included
 │   └── personas/               starter persona templates
 └── tools/                      installer helpers

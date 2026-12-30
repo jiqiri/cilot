@@ -155,7 +155,7 @@ sudo apt-get install -y curl tar ca-certificates openssl build-essential python3
 - A Telegram bot token
 - Your Telegram numeric user ID
 - A Cloudflare account ID and an API token with Workers AI permission
-- Optional Postiz MCP URL and bearer token
+- Optional Postiz and/or Postflare MCP URL and bearer token
 
 ## Usage
 
@@ -193,14 +193,16 @@ CF_WORKERS_AI_ACCOUNT=your-account-id
 CF_WORKERS_AI_TOKEN=your-api-token
 ```
 
-Add these too if you use the optional Postiz MCP server:
+Add these too if you use the optional Postiz and/or Postflare MCP servers:
 
 ```bash
 POSTIZ_MCP_URL=https://postiz.example.com/api/public/v1/mcp
 POSTIZ_MCP_TOKEN=your-bearer-token
+POSTFLARE_MCP_URL=https://postflare.example.com/mcp
+POSTFLARE_MCP_TOKEN=your-bearer-token
 ```
 
-Replace `POSTIZ_MCP_URL` with an absolute `http://` or `https://` endpoint and set the matching token. When both values are set, the installer adds Postiz to both OpenCode configurations and loads the token from a mode-`600` environment file. Leave both empty to skip Postiz; setting only one is rejected.
+Replace each `*_MCP_URL` with an absolute `http://` or `https://` endpoint and set the matching token. The two providers are configured independently: when both values for a provider are set, the installer adds its provider-named MCP server to both OpenCode configurations, loads the token from a mode-`600` environment file, and installs that provider's skill. Leave both values empty to skip a provider; setting only one is rejected.
 
 Editing `install.sh` itself still works and is still checked by the installer, but it is the reason `git pull` used to conflict with your credentials. See [Settings and credentials](#settings-and-credentials) to change where they are read from.
 
@@ -389,8 +391,9 @@ By default:
 ~/.config/opencode/plugins/cloudflare-image/index.js
 ~/.config/cilot/opencode/opencode.jsonc   # registers mcp.servers.telegram
 ~/.config/cilot/opencode/AGENTS.md
-~/.config/cilot/opencode/agents/postiz-social.md
-~/.config/cilot/opencode/skills/postiz-guidance/SKILL.md
+~/.config/cilot/opencode/agents/social-media.md
+~/.config/cilot/opencode/skills/social-guidance/SKILL.md
+~/.config/cilot/opencode/skills/<provider>-guidance/SKILL.md  # for configured providers
 ~/.config/cilot/secrets.json              # /vault store, mode 600
 ~/.config/cilot/secrets.env               # rendered for the server unit, mode 600
 ~/.local/share/cilot/addons/<id>/         # add-on code, replaced by update.sh
@@ -413,10 +416,11 @@ The generated Cloudflare credentials file is:
 ~/.local/share/cilot/opencode-cloudflare.env
 ```
 
-If Postiz is enabled, its token is stored separately in:
+If a provider is enabled, its token is stored separately in:
 
 ```text
 ~/.local/share/cilot/opencode-postiz.env
+~/.local/share/cilot/opencode-postflare.env
 ```
 
 ## Telegram agent configuration
@@ -428,12 +432,13 @@ The Telegram bot talks to its own OpenCode instance whose global config root is
 | Purpose | File |
 | --- | --- |
 | Rules applied to every agent | `~/.config/cilot/opencode/AGENTS.md` |
-| Dedicated social-publishing agent | `~/.config/cilot/opencode/agents/postiz-social.md` |
-| Postiz workflow reference | `~/.config/cilot/opencode/skills/postiz-guidance/SKILL.md` |
+| Social-publishing agent | `~/.config/cilot/opencode/agents/social-media.md` |
+| Common social workflow | `~/.config/cilot/opencode/skills/social-guidance/SKILL.md` |
+| Provider workflow (when configured) | `~/.config/cilot/opencode/skills/postiz-guidance/SKILL.md` or `postflare-guidance/SKILL.md` |
 | Cloudflare image guidance | `~/.config/cilot/opencode/skills/cf-image-guidance/SKILL.md` |
 
-`postiz-social` is a `primary` agent, so it appears in the bot's agent switcher. To make it
-the default, add `"default_agent": "postiz-social"` to
+`social-media` is a `primary` agent, so it appears in the bot's agent switcher. To make it
+the default, add `"default_agent": "social-media"` to
 `~/.config/cilot/opencode/opencode.jsonc`. Restart the service to pick up
 changes:
 
@@ -441,7 +446,7 @@ changes:
 systemctl --user restart cilot-server.service
 ```
 
-### Image attachments and Postiz
+### Image attachments and social providers
 
 `telegram_image_generate` (Cloudflare Workers AI) generates the JPEG and saves it to disk,
 returning the absolute path in its output text. Postiz schedules posts with
@@ -478,6 +483,12 @@ stripping the trailing `/mcp` and writes all three variables to
 `~/.local/share/cilot/opencode-postiz.env` (mode `600`), which is
 loaded by both OpenCode services.
 
+Postflare is registered independently as the `postflare` MCP server when both
+`POSTFLARE_MCP_URL` and `POSTFLARE_MCP_TOKEN` are set, with its token in
+`~/.local/share/cilot/opencode-postflare.env`. Its tool names and upload contract are not
+documented yet; `postflare-guidance` is a placeholder that tells the agent to inspect the
+exposed tools instead of guessing.
+
 Generated images are written to `$XDG_DATA_HOME/opencode-generated-images`, which differs per
 service. Override with `OPENCODE_IMAGE_DIR`.
 
@@ -504,7 +515,7 @@ missing, and it creates `PERSONA.md` only when absent, so re-running it cannot o
 edited persona or reset the active voice.
 
 The main V2 server at `~/.config/opencode` uses the same persistent `image_generate` plugin
-but does not get the Postiz tools.
+but does not get the bot's local Telegram tools.
 
 
 ### Hiding a project
@@ -548,11 +559,12 @@ The contract is in [ADDONS.md](./ADDONS.md); this section is the operational sum
 - **Who configures what.** Accounts may use an add-on, run its self-test and ask an admin for a
   change. Every edit — scope, limits, credentials, grants, enabling — is done by an admin in
   `/addons`. The add-on itself has no admin concept, so it has no privilege logic to get wrong.
-- **Enabling.** Enabling writes the MCP entry and `"<id>_*": allow` into the frontmatter of every
-  agent that declares a `permission:` block, then restarts the server. The confirmation names
-  them, so the admin sees the effect without answering a question. Disabling removes both.
-  Standard agents such as `social-media` start from `"*": deny`, so the permission line is what
-  makes the namespace callable at all.
+- **Enabling.** Enabling writes the MCP entry and a namespace allow rule into the frontmatter of
+  every agent that declares a `permissions:` list (or the legacy `permission:` map), then
+  restarts the server. In V2 that is `{ action: "<id>_*", resource: "*", effect: allow }`; in
+  V1 it is `"<id>_*": allow`. The confirmation names the agents, so the admin sees the effect
+  without answering a question. Disabling removes both. Standard agents such as `social-media`
+  start from a deny-all rule, so this rule is what makes the namespace callable at all.
 - **What an update touches.** `update.sh` replaces code only. Config, credentials and state live
   outside the install root and are never read or written by the updater.
 
@@ -641,9 +653,9 @@ cilot-bot.service          grammy; decides who you are and what you may do
   │  realpath containment for every path it hands to OpenCode
   ▼
 cilot-server.service      opencode 2.2.5 on 127.0.0.1:4096
-  │  enforces tool permissions itself: bash, edit, external_directory, MCP
-  │  agents: social-media (restricted), postiz-social, build, plan, …
-  │  MCP servers: telegram (image_generate, postiz_check_post, postiz_upload_image), postiz
+  │  enforces tool permissions itself: shell, edit, external_directory, skill, MCP
+  │  agents: social-media (restricted), build, plan, …
+  │  MCP servers: telegram (image_generate, postiz_check_post, postiz_upload_image), postiz, postflare
   ▼
 LLM provider
 
@@ -681,7 +693,7 @@ tools inside a `tools.<server>.*` sandbox, and a direct call fails.
 | --- | --- | --- | --- | --- |
 | not configured | **denied** | — | — | — |
 | blocked in `/user` | **denied** | kept on disk | — | — |
-| in `TELEGRAM_ALLOWED_USER_ID(S)` or added in `/user` | standard | own only | `social-media`, `postiz-social` | no |
+| in `TELEGRAM_ALLOWED_USER_ID(S)` or added in `/user` | standard | own only | `social-media` | no |
 | in `TELEGRAM_ADMIN_USER_IDS` | admin | own only until `/access on` | own-only set until `/access on` | only after `/access on` |
 
 Unknown ids get nothing. Adding a user is a deliberate edit, not a side effect of the bot
@@ -717,15 +729,15 @@ of the machine.
 | per-account workspace | `CILOT_USER_ROOT/<telegram id>/projects` |
 | shared folder | `shared/<name>`, only for the ids named by the primary admin in `/share` |
 | personal project | created on demand and shown in `/projects`, so a standard account can use `/new` before the server knows the directory |
-| OpenCode permissions | `bash`, `edit` outside the workspace, `webfetch` and `external_directory` are **denied in the server**, not requested in a prompt |
+| OpenCode permissions | `shell`, `edit` outside the workspace, `webfetch`, `websearch` and `external_directory` are **denied in the server**, not requested in a prompt |
 | image ownership | every generated file is recorded per account and re-checked on every read and send |
 | `telegram_postiz_upload_image` | confined to `POSTIZ_UPLOAD_ALLOWED_ROOTS`, and a shared-directory file must have been written by the same MCP process; it does its own read, which OpenCode does not cover |
-| standard agents | `bash`, `task`, `webfetch`, `websearch` and `external_directory` are denied in the server; the picker and the stored-agent path both refuse anything outside the approved set |
+| standard agents | `shell`, `subagent`, `webfetch`, `websearch` and `external_directory` are denied in the server; the picker and the stored-agent path both refuse anything outside the approved set |
 
 A restricted account has no shell, so the workspace boundary is a real boundary rather than a
 convention. Admins are trusted in this model and are not confined to their own workspace
 unless `CILOT_CONFINE_ADMINS=true` is set. Even then, confinement covers the
-bot's own paths and project/session selection; an agent with `bash` still runs as the Linux
+bot's own paths and project/session selection; an agent with `shell` still runs as the Linux
 user and can read whatever that user can read. Use a separate Linux account or a container
 when the shell itself must be contained.
 
@@ -779,7 +791,7 @@ Limits worth stating plainly:
 - the bot and the OpenCode server share one Linux account, so a *shell* is not contained by
   this model. Standard accounts are kept away from a shell (see the agent table above); the
   durable fix for a shell-capable standard account is a separate Linux account or container;
-- the LLM key is still in the server's process environment. A standard agent has no `bash`
+- the LLM key is still in the server's process environment. A standard agent has no `shell`
   and no `external_directory`, so it cannot read `env` or the key file. The durable fix is a
   local proxy that holds the real key and gives the agent a scoped token;
 
@@ -821,42 +833,62 @@ what the workflow needs:
 
 | Capability | Decision |
 | --- | --- |
-| `postiz_*` (the whole Postiz MCP namespace) | allow |
+| `postiz_*`, `postflare_*` (provider MCP namespaces) | allow |
 | `telegram_image_generate`, `telegram_postiz_check_post`, `telegram_postiz_upload_image` | allow |
-| `read`, `glob`, `grep`, `list` | allow |
-| `write`, `edit` (own workspace only) | allow |
-| `question` | allow |
-| `bash`, `task`, `webfetch`, `websearch` | **deny** |
+| `read`, `glob`, `grep`, `list`, `edit`, `todowrite`, `question` | allow |
+| `skill` for `social-guidance`, `postiz-guidance`, `postflare-guidance` | allow |
+| `shell`, `subagent`, `webfetch`, `websearch` | **deny** |
 | `external_directory` | **deny** |
 | anything not listed | **deny** |
 
 Image reading and generation are preserved, which was a requirement: the restriction is on
 capability, not on media.
 
-The Postiz tools are granted as the `postiz_*` **namespace**, not enumerated. Adding another
-integration, a `zapier_` MCP server for instance, is a configuration change in OpenCode plus
-one line in the agent, and needs no change in the Telegram application. There is no second
-MCP authorization framework: OpenCode owns tool execution and its permission system.
+Provider tools are granted as a **namespace**, not enumerated. Adding another provider, a
+`zapier_` MCP server for instance, is a configuration change in OpenCode plus one namespace
+rule and one skill, and needs no change in the Telegram application. There is no second MCP
+authorization framework: OpenCode owns tool execution and its permission system.
+
+The workflow itself lives in skills rather than the agent prompt. `social-guidance` holds the
+rules common to every provider: plain-text social copy, markup only on article targets,
+upload-before-attach, checking the finished post, and reporting what actually happened. Each
+provider adds its own skill (`postiz-guidance`, `postflare-guidance`) with its tool names,
+payload shape and upload contract. The installer copies only the skills for configured
+providers.
+
+Because the deny-all rule would hide every skill, each skill ID is explicitly allowed. V2
+matches `skill` by the skill's directory name, not the frontmatter `name`.
 
 ### Changing or adding an agent
 
-Agent definitions are markdown with a `permission` map in the frontmatter, in
+Agent definitions are markdown with a V2 `permissions` array in the frontmatter, in
 `payload/postiz-agent/agents/`, installed into
 `~/.config/cilot/opencode/agents/`. They are static and role-based; no
-agent is created per user. Entries declared there are **appended** to OpenCode's own defaults
-and evaluated last-match-wins, which is the same mechanism the built-in `plan` agent uses.
-
-`permission` is a map, not a list:
+agent is created per user. Rules declared there are **appended** to OpenCode's own defaults
+and evaluated last-match-wins, with the last matching `{action, resource, effect}` rule
+winning, which is the same mechanism the built-in `plan` agent uses.
 
 ```yaml
-permission:
-  "*": deny
-  "postiz_*": allow
-  "bash": deny
+permissions:
+  - action: "*"
+    resource: "*"
+    effect: deny
+  - action: "postiz_*"
+    resource: "*"
+    effect: allow
+  - action: skill
+    resource: social-guidance
+    effect: allow
+  - action: shell
+    resource: "*"
+    effect: deny
 ```
 
-To add a user-visible agent, drop a markdown file there and add its name to `STANDARD_AGENTS`
-in `access-control.ts` if standard accounts should be able to select it.
+Use the V2 action names: `shell`, `subagent`, and `edit` (covering write/edit/patch), not
+the deprecated `bash`, `task`, or `tools` fields. To add a user-visible agent, drop a markdown
+file there and add its name to `STANDARD_AGENTS` in `access-control.ts` if standard accounts
+should be able to select it; the bot's agent picker lists whatever the server offers and the
+policy allows.
 
 ## Images
 
@@ -880,7 +912,7 @@ Not covered, deliberately or because it is out of reach here:
   access anyway.
 - **One Linux user, no containers.** Isolation is by directory and by OpenCode's permissions,
   not by the kernel. If a restricted account could reach a shell, the directory boundary would
-  not hold. It cannot, because `bash` is denied in the server.
+  not hold. It cannot, because `shell` is denied in the server.
 - **MCP servers are as trusted as their tools.** Granting `zapier_*` to an agent grants every
   tool that server exposes. Review what a server can do before granting its namespace.
 - **OpenCode's runtime enforcement is not exercised by the tests.** The deny-by-default block
@@ -999,7 +1031,7 @@ The first id is the **primary account**. It is used for startup session restore,
 `TELEGRAM_ALLOWED_USER_ID` takes one id or a comma separated list, and `TELEGRAM_ALLOWED_USER_IDS` is equivalent. They are merged rather than one overriding the other, so an id listed in either file is permitted, and the first id overall is the primary account.
 
 > A standard account does not get the bot's full capabilities. It is forced onto
-> `social-media`/`postiz-social`, which deny `bash`, `task`, `webfetch`, `websearch` and
+> `social-media`, which denies `shell`, `subagent`, `webfetch`, `websearch` and
 > `external_directory`, and it only sees its own workspace plus any folder the primary admin
 > granted with `/share`. Admins listed in `TELEGRAM_ADMIN_USER_IDS` reach the whole machine
 > once the primary admin turns on `/access`; add people as admins only if you would give them

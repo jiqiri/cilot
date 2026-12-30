@@ -42,7 +42,7 @@ describe("agent picker policy", () => {
       STANDARD,
     ).map((entry) => entry.name);
 
-    expect(names).toEqual(["social-media", "postiz-social"]);
+    expect(names).toEqual(["social-media"]);
   });
 
   it("still hides subagents and hidden agents", () => {

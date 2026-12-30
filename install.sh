@@ -153,6 +153,14 @@ fi
 if [[ "${POSTIZ_MCP_TOKEN-}" == *REPLACE_WITH* ]]; then
   POSTIZ_MCP_TOKEN=""
 fi
+POSTFLARE_MCP_URL="${POSTFLARE_MCP_URL:-REPLACE_WITH_POSTFLARE_MCP_URL}"
+POSTFLARE_MCP_TOKEN="${POSTFLARE_MCP_TOKEN:-REPLACE_WITH_POSTFLARE_BEARER_TOKEN}"
+if [[ "${POSTFLARE_MCP_URL-}" == *REPLACE_WITH* ]]; then
+  POSTFLARE_MCP_URL=""
+fi
+if [[ "${POSTFLARE_MCP_TOKEN-}" == *REPLACE_WITH* ]]; then
+  POSTFLARE_MCP_TOKEN=""
+fi
 if [[ "${CF_WORKERS_AI_ACCOUNT-}" == *REPLACE_WITH* ]]; then
   CF_WORKERS_AI_ACCOUNT=""
 fi
@@ -190,6 +198,8 @@ INSTALLER_SETTINGS=(
   CF_WORKERS_AI_TOKEN
   POSTIZ_MCP_URL
   POSTIZ_MCP_TOKEN
+  POSTFLARE_MCP_URL
+  POSTFLARE_MCP_TOKEN
   OPENCODE_MODEL_PROVIDER
   OPENCODE_MODEL_ID
   PAYLOAD_REPO
@@ -641,6 +651,12 @@ write_settings_file() {
     if [[ -n "${POSTIZ_MCP_TOKEN:-}" ]]; then
       echo "POSTIZ_MCP_TOKEN=${POSTIZ_MCP_TOKEN-}"
     fi
+    if [[ -n "${POSTFLARE_MCP_URL:-}" ]]; then
+      echo "POSTFLARE_MCP_URL=${POSTFLARE_MCP_URL-}"
+    fi
+    if [[ -n "${POSTFLARE_MCP_TOKEN:-}" ]]; then
+      echo "POSTFLARE_MCP_TOKEN=${POSTFLARE_MCP_TOKEN-}"
+    fi
     echo "# strict: social copy is plain text, WordPress may use markup. html: markup everywhere."
     echo "POSTIZ_CONTENT_FORMAT=${POSTIZ_CONTENT_FORMAT-}"
     echo "OPENCODE_MODEL_PROVIDER=${OPENCODE_MODEL_PROVIDER-}"
@@ -662,7 +678,8 @@ print_setup_contract() {
   log "  TELEGRAM_BOT_TOKEN        from @BotFather"
   log "  TELEGRAM_ALLOWED_USER_ID  your numeric Telegram id (also the admin)"
   log "Optional, now or later: CF_WORKERS_AI_ACCOUNT/TOKEN (images),"
-  log "  POSTIZ_MCP_URL/TOKEN (publishing), OPENCODE_MODEL_PROVIDER/ID (default model)."
+  log "  POSTIZ_MCP_URL/TOKEN (publishing), POSTFLARE_MCP_URL/TOKEN (publishing),"
+  log "  OPENCODE_MODEL_PROVIDER/ID (default model)."
   log "Settings file: ${INSTALL_ENV_FILE:-$DEFAULT_ENV_FILE}"
 }
 
@@ -798,6 +815,10 @@ validate_placeholders() {
   if [[ -n "${POSTIZ_MCP_URL-}" || -n "${POSTIZ_MCP_TOKEN-}" ]]; then
     [[ -n "${POSTIZ_MCP_URL-}" && -n "${POSTIZ_MCP_TOKEN-}" ]] || die "Set both POSTIZ_MCP_URL and POSTIZ_MCP_TOKEN, or leave both as placeholders."
     [[ "${POSTIZ_MCP_URL-}" =~ ^https?:// ]] || die "POSTIZ_MCP_URL must be an absolute http(s) URL."
+  fi
+  if [[ -n "${POSTFLARE_MCP_URL-}" || -n "${POSTFLARE_MCP_TOKEN-}" ]]; then
+    [[ -n "${POSTFLARE_MCP_URL-}" && -n "${POSTFLARE_MCP_TOKEN-}" ]] || die "Set both POSTFLARE_MCP_URL and POSTFLARE_MCP_TOKEN, or leave both as placeholders."
+    [[ "${POSTFLARE_MCP_URL-}" =~ ^https?:// ]] || die "POSTFLARE_MCP_URL must be an absolute http(s) URL."
   fi
   if [[ "${POSTIZ_CONTENT_FORMAT-}" != "strict" && "${POSTIZ_CONTENT_FORMAT-}" != "html" ]]; then
     die "POSTIZ_CONTENT_FORMAT must be strict or html, got: ${POSTIZ_CONTENT_FORMAT-<empty>}. strict keeps social copy as plain text and allows markup on WordPress."
@@ -1088,10 +1109,11 @@ EOF
 }
 
 write_runtime_files() {
-  local telegram_env main_env cloudflare_env telegram_server_env
+  local telegram_env main_env cloudflare_env postflare_env telegram_server_env
   telegram_env="$BOT_SOURCE_DIR/.env"
   main_env="$INSTALL_ROOT/opencode-main.env"
   cloudflare_env="$INSTALL_ROOT/opencode-cloudflare.env"
+  postflare_env="$INSTALL_ROOT/opencode-postflare.env"
   telegram_server_env="$INSTALL_ROOT/server.env"
 
   umask 077
@@ -1162,6 +1184,15 @@ EOF
     : >"$INSTALL_ROOT/opencode-postiz.env"
   fi
   chmod 600 "$INSTALL_ROOT/opencode-postiz.env"
+  if [[ -n "${POSTFLARE_MCP_TOKEN:-}" && -n "${POSTFLARE_MCP_URL:-}" ]]; then
+    cat >"$postflare_env" <<EOF
+POSTFLARE_MCP_TOKEN=${POSTFLARE_MCP_TOKEN-}
+POSTFLARE_MCP_URL=${POSTFLARE_MCP_URL-}
+EOF
+  else
+    : >"$postflare_env"
+  fi
+  chmod 600 "$postflare_env"
   cat >"$telegram_server_env" <<EOF
 OPENCODE_SERVER_USERNAME=opencode
 OPENCODE_SERVER_PASSWORD=$(awk -F= '$1=="OPENCODE_SERVER_PASSWORD" {print $2}' "$main_env")
@@ -1178,7 +1209,7 @@ CILOT_OPENCODE_CONFIG=$CILOT_CONFIG_DIR/opencode/opencode.jsonc
 CILOT_AGENTS_DIR=$CILOT_CONFIG_DIR/opencode/agents
 OPENCODE_SERVER_UNIT=cilot-server.service
 EOF
-  chmod 600 "$telegram_env" "$main_env" "$cloudflare_env" "$telegram_server_env"
+  chmod 600 "$telegram_env" "$main_env" "$cloudflare_env" "$postflare_env" "$telegram_server_env"
   unset OPENCODE_SERVER_PASSWORD
 }
 
@@ -1250,25 +1281,44 @@ install_personas() {
   log "Persona hook: config.instructions -> $persona_ref"
 }
 
-install_postiz_agent() {
+install_social_agent() {
   local telegram_root="$CILOT_CONFIG_DIR/opencode"
   local src="$PAYLOAD_DIR/postiz-agent"
+  local skills_root="$telegram_root/skills"
   [[ -d "$src" ]] || return 0
-  mkdir -p "$telegram_root/agents" "$telegram_root/skills/postiz-guidance"
+  mkdir -p "$telegram_root/agents" "$skills_root/social-guidance"
   cp "$src/AGENTS.md" "$telegram_root/AGENTS.md"
-  cp "$src/agents/postiz-social.md" "$telegram_root/agents/postiz-social.md"
-  # The restricted social-media agent. Its deny-by-default permission block is enforced by
-  # OpenCode, so a standard account cannot reach a shell or a directory outside its
-  # workspace even if the prompt is ignored.
+  # The single restricted social-media agent. Its deny-by-default permission list is
+  # enforced by OpenCode, so a standard account cannot reach a shell or a directory outside
+  # its workspace even if the prompt is ignored.
   cp "$src/agents/social-media.md" "$telegram_root/agents/social-media.md"
-  cp "$src/skills/postiz-guidance/SKILL.md" "$telegram_root/skills/postiz-guidance/SKILL.md"
+  # The per-provider agent from an earlier layout is superseded by the shared agent.
+  rm -f "$telegram_root/agents/postiz-social.md"
+  cp "$src/skills/social-guidance/SKILL.md" "$skills_root/social-guidance/SKILL.md"
+  # Provider skills are installed only for configured providers. The agent's permission
+  # rules still admit each skill ID, so enabling a provider later is a config change plus a
+  # re-run of the installer rather than an agent edit.
+  if [[ -n "${POSTIZ_MCP_TOKEN:-}" && -n "${POSTIZ_MCP_URL:-}" ]]; then
+    mkdir -p "$skills_root/postiz-guidance"
+    cp "$src/skills/postiz-guidance/SKILL.md" "$skills_root/postiz-guidance/SKILL.md"
+    chmod 644 "$skills_root/postiz-guidance/SKILL.md"
+  else
+    rm -rf "$skills_root/postiz-guidance"
+  fi
+  if [[ -n "${POSTFLARE_MCP_TOKEN:-}" && -n "${POSTFLARE_MCP_URL:-}" ]]; then
+    mkdir -p "$skills_root/postflare-guidance"
+    cp "$src/skills/postflare-guidance/SKILL.md" "$skills_root/postflare-guidance/SKILL.md"
+    chmod 644 "$skills_root/postflare-guidance/SKILL.md"
+  else
+    rm -rf "$skills_root/postflare-guidance"
+  fi
   # An earlier version installed these two as `tools/*.ts`, which 1.x loaded from disk.
   # The 2.x server cannot, and the bot's MCP server provides them instead, so leaving the
   # files behind would only mislead the next reader of the config directory.
   rm -f "$telegram_root/tools/postiz_upload_image.ts" "$telegram_root/tools/postiz_check_post.ts"
   rmdir "$telegram_root/tools" 2>/dev/null || true
-  chmod 644 "$telegram_root/AGENTS.md" "$telegram_root/agents/postiz-social.md" \
-    "$telegram_root/agents/social-media.md" "$telegram_root/skills/postiz-guidance/SKILL.md"
+  chmod 644 "$telegram_root/AGENTS.md" "$telegram_root/agents/social-media.md" \
+    "$skills_root/social-guidance/SKILL.md"
 }
 
 install_image_plugin() {
@@ -1283,7 +1333,7 @@ install_image_plugin() {
   cp "$PAYLOAD_DIR/opencode-image-plugin/SKILL.telegram.md" "$telegram_skill_dir/SKILL.md"
   chmod 644 "$plugin_dir/index.js" "$skill_dir/SKILL.md" "$telegram_skill_dir/SKILL.md"
   rm -f "$CILOT_CONFIG_DIR/opencode/tools/image_generate.ts"
-  install_postiz_agent
+  install_social_agent
   install_personas
   mkdir -p "$OPENCODE_MAIN_CONFIG_DIR" "$CILOT_CONFIG_DIR/opencode"
   if [[ ! -f "$OPENCODE_MAIN_CONFIG_DIR/package.json" ]]; then
@@ -1317,12 +1367,20 @@ EOF
 EOF
   fi
   register_telegram_mcp
-  # Add the optional Postiz MCP server without overwriting unrelated config.
+  # Add each configured provider MCP server independently, without overwriting unrelated
+  # config. A provider is installed only when both its URL and token are present.
   if [[ -n "${POSTIZ_MCP_TOKEN:-}" && -n "${POSTIZ_MCP_URL:-}" ]]; then
     local postiz_url="${POSTIZ_MCP_URL:-}"
     # Use the OpenCode CLI so existing JSONC settings and MCP entries are preserved.
     HOME="$HOME" OPENCODE_CONFIG_DIR="$OPENCODE_MAIN_CONFIG_DIR" "$OPENCODE_MAIN_BIN_DIR/opencode" mcp add postiz --url "$postiz_url" --header 'Authorization=Bearer {env:POSTIZ_MCP_TOKEN}' --global >/dev/null
     HOME="$HOME" XDG_CONFIG_HOME="$CILOT_CONFIG_DIR" OPENCODE_CONFIG_DIR="$CILOT_CONFIG_DIR/opencode" "$CILOT_BIN_DIR/opencode" mcp add postiz --url "$postiz_url" --header 'Authorization=Bearer {env:POSTIZ_MCP_TOKEN}' --global >/dev/null
+  fi
+  if [[ -n "${POSTFLARE_MCP_TOKEN:-}" && -n "${POSTFLARE_MCP_URL:-}" ]]; then
+    local postflare_url="${POSTFLARE_MCP_URL:-}"
+    HOME="$HOME" OPENCODE_CONFIG_DIR="$OPENCODE_MAIN_CONFIG_DIR" "$OPENCODE_MAIN_BIN_DIR/opencode" mcp add postflare --url "$postflare_url" --header 'Authorization=Bearer {env:POSTFLARE_MCP_TOKEN}' --global >/dev/null
+    HOME="$HOME" XDG_CONFIG_HOME="$CILOT_CONFIG_DIR" OPENCODE_CONFIG_DIR="$CILOT_CONFIG_DIR/opencode" "$CILOT_BIN_DIR/opencode" mcp add postflare --url "$postflare_url" --header 'Authorization=Bearer {env:POSTFLARE_MCP_TOKEN}' --global >/dev/null
+  fi
+  if [[ -n "${POSTIZ_MCP_TOKEN:-}" || -n "${POSTFLARE_MCP_TOKEN:-}" ]]; then
     redact_mcp_token_in_configs
   fi
 }
@@ -1642,12 +1700,42 @@ if (manifest.scope === "per-user" && /^\d+$/.test(adminId)) {
   }
 }
 
-for (const agent of ["social-media", "postiz-social"]) {
-  const file = path.join(agentsDir, `${agent}.md`);
-  if (!fs.existsSync(file)) continue;
+let agentFiles = [];
+try {
+  agentFiles = fs.readdirSync(agentsDir).filter((name) => name.endsWith(".md"));
+} catch {
+  agentFiles = [];
+}
+for (const name of agentFiles) {
+  const file = path.join(agentsDir, name);
   const lines = fs.readFileSync(file, "utf8").split("\n");
   const key = `"${id}_*": allow`;
   if (lines.some((line) => line.trim() === key)) continue;
+
+  // V2 agents use an ordered `permissions:` array of {action, resource, effect}.
+  const v2Start = lines.findIndex((line) => /^permissions:\s*$/.test(line));
+  if (v2Start >= 0) {
+    if (lines.some((line) => line.trim() === `- action: "${id}_*"`)) continue;
+    let insertAt = v2Start + 1;
+    while (insertAt < lines.length) {
+      const line = lines[insertAt];
+      if (line.startsWith("---") || (line.length > 0 && !line.startsWith(" ") && !line.startsWith("#"))) {
+        break;
+      }
+      insertAt += 1;
+    }
+    lines.splice(
+      insertAt,
+      0,
+      `  - action: "${id}_*"`,
+      `    resource: "*"`,
+      `    effect: allow`,
+    );
+    fs.writeFileSync(file, lines.join("\n"));
+    continue;
+  }
+
+  // V1 agents use a `permission:` map with last match winning.
   const start = lines.findIndex((line) => /^permission:\s*$/.test(line));
   if (start < 0) continue;
   let insertAt = start + 1;
@@ -1671,28 +1759,42 @@ NODE
 }
 
 redact_mcp_token_in_configs() {
-  local token="" config
+  local provider envvar envfile token="" config
   # Read the value out of the env file. Never echoed: this is a credential, and a log line
   # or a shell trace would be a copy of it somewhere it does not belong.
-  if [[ -f "$INSTALL_ROOT/opencode-postiz.env" ]]; then
-    token="$(sed -n 's/^POSTIZ_MCP_TOKEN=//p' "$INSTALL_ROOT/opencode-postiz.env" | head -n 1)"
-  fi
-  if [[ -z "$token" && -n "${POSTIZ_MCP_TOKEN:-}" ]]; then
-    token="$POSTIZ_MCP_TOKEN"
-  fi
-  if [[ -z "$token" ]]; then
-    return 0
-  fi
-
-  for config in "$OPENCODE_MAIN_CONFIG_DIR/opencode.jsonc" \
-    "$CILOT_CONFIG_DIR/opencode/opencode.jsonc"; do
-    [[ -f "$config" ]] || continue
-    if grep -qF "$token" "$config" 2>/dev/null; then
-      # Matched by the token value itself, so nothing else in the file is touched.
-      sed -i "s|Bearer $token|Bearer {env:POSTIZ_MCP_TOKEN}|g; s|\"Authorization\": \"$token\"|\"Authorization\": \"Bearer {env:POSTIZ_MCP_TOKEN}\"|g" "$config"
-      log "Redacted a plaintext Postiz token in $config"
+  for provider in postiz postflare; do
+    if [[ "$provider" == "postiz" ]]; then
+      envvar="POSTIZ_MCP_TOKEN"
+      envfile="$INSTALL_ROOT/opencode-postiz.env"
+    else
+      envvar="POSTFLARE_MCP_TOKEN"
+      envfile="$INSTALL_ROOT/opencode-postflare.env"
     fi
-    chmod 600 "$config"
+    token=""
+    if [[ -f "$envfile" ]]; then
+      token="$(sed -n "s/^${envvar}=//p" "$envfile" | head -n 1)"
+    fi
+    if [[ -z "$token" ]]; then
+      if [[ "$envvar" == "POSTIZ_MCP_TOKEN" ]]; then
+        token="${POSTIZ_MCP_TOKEN:-}"
+      else
+        token="${POSTFLARE_MCP_TOKEN:-}"
+      fi
+    fi
+    if [[ -z "$token" ]]; then
+      continue
+    fi
+
+    for config in "$OPENCODE_MAIN_CONFIG_DIR/opencode.jsonc" \
+      "$CILOT_CONFIG_DIR/opencode/opencode.jsonc"; do
+      [[ -f "$config" ]] || continue
+      if grep -qF "$token" "$config" 2>/dev/null; then
+        # Matched by the token value itself, so nothing else in the file is touched.
+        sed -i "s|Bearer $token|Bearer {env:${envvar}}|g; s|\"Authorization\": \"$token\"|\"Authorization\": \"Bearer {env:${envvar}}\"|g" "$config"
+        log "Redacted a plaintext ${provider} token in $config"
+      fi
+      chmod 600 "$config"
+    done
   done
 }
 
@@ -1721,6 +1823,7 @@ Environment=OPENCODE_CONFIG_DIR=$OPENCODE_MAIN_CONFIG_DIR
 EnvironmentFile=$INSTALL_ROOT/opencode-main.env
 EnvironmentFile=$INSTALL_ROOT/opencode-cloudflare.env
 EnvironmentFile=$INSTALL_ROOT/opencode-postiz.env
+EnvironmentFile=$INSTALL_ROOT/opencode-postflare.env
 ExecStart=$OPENCODE_MAIN_BIN_DIR/opencode serve --hostname=127.0.0.1 --port=5100
 Restart=always
 RestartSec=3
@@ -1750,6 +1853,7 @@ EnvironmentFile=$INSTALL_ROOT/server.env
 EnvironmentFile=-$CILOT_CONFIG_DIR/secrets.env
 EnvironmentFile=$INSTALL_ROOT/opencode-cloudflare.env
 EnvironmentFile=$INSTALL_ROOT/opencode-postiz.env
+EnvironmentFile=$INSTALL_ROOT/opencode-postflare.env
 ExecStart=$CILOT_BIN_DIR/opencode serve --hostname=127.0.0.1 --port=4096
 Restart=always
 RestartSec=3

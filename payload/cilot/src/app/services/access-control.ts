@@ -82,7 +82,7 @@ const POLICY_CAPABILITIES: Record<Policy, ReadonlySet<Capability>> = {
 };
 
 /** Agents a standard user may select. Admin may use anything the server exposes. */
-const STANDARD_AGENTS = new Set(["social-media", "postiz-social"]);
+const STANDARD_AGENTS = new Set(["social-media"]);
 
 export function policyForUser(userId: number | null | undefined): Policy {
   if (userId === null || userId === undefined || !Number.isFinite(userId)) {

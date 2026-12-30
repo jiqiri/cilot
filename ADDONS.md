@@ -27,8 +27,9 @@ process per add-on — is unchanged.
 - **The bot writes `secrets.env` directly.** It writes the file atomically with mode 600; the
   `/vault` store is a different feature and is not in this path. `secretStatus()` exposes
   presence only, never a value.
-- **Enabling is one confirmation, not an agent picker.** The flow writes `"<id>_*": allow` into
-  every agent that declares a `permission:` block, and the confirmation names them. A question
+- **Enabling is one confirmation, not an agent picker.** The flow writes the `"<id>_*"` allow
+  rule into every agent that declares a `permissions:` list (V2 `{action, resource, effect}`)
+  or legacy `permission:` map, and the confirmation names them. A question
   with one right answer only invited a wrong one: skipping it left the tools installed but
   silently denied. There is still no per-agent `ask` switch; `setAgentPermission` accepts it, but
   the Telegram UI does not offer it.
@@ -497,11 +498,12 @@ This is acceptable because visibility grants no data. Hiding the tool per user w
 per-user `opencode.jsonc`, which the user can edit anyway; it is a UX change, not a security
 boundary. The security boundary is the profile and the policy check.
 
-The agent permission side still matters: the standard agents (`social-media`, `postiz-social`)
-declare `"*": deny`, so an add-on tool is **not callable** by a standard account until the
-operator adds `"<id>_*": allow` to that agent. Enabling an add-on in `/addons` does exactly that
-for every agent that declares a `permission:` block, and leaves agents without one untouched.
-See §9.
+The agent permission side still matters: the standard agent (`social-media`) declares a
+deny-all rule, so an add-on tool is **not callable** by a standard account until a
+`{ action: "<id>_*", resource: "*", effect: allow }` rule is added to that agent (the legacy V1
+equivalent is `"<id>_*": allow`). Enabling an add-on in `/addons` does exactly that for every
+agent that declares a `permissions:` list or `permission:` map, and leaves agents without one
+untouched. See §9.
 
 ---
 
@@ -638,7 +640,7 @@ operator would think the add-on was broken.
 
 ```
 [ Enable ] → confirm: "The agent will be able to read <scope> for accounts with a grant."
-                      "Agents that will be allowed: social-media, postiz-social"
+                      "Agents that will be allowed: social-media"
            → add MCP entry, add "<id>_*" permission to every gated agent, restart cilot-server
 ```
 

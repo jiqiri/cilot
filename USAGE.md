@@ -23,7 +23,7 @@ vào root/server.
 
 Bot chạy cùng một Linux user với OpenCode server. Vì vậy ranh giới thật sự của user thường
 là **tầng agent + tầng đường dẫn**, không phải tầng tiến trình. User thường không được cấp
-`bash`, nên không thể tự đọc `env`, file key hay thư mục khác.
+`shell`, nên không thể tự đọc `env`, file key hay thư mục khác.
 
 ## 2. Workspace trên đĩa
 
@@ -65,7 +65,7 @@ OpenCode chưa từng thấy thư mục đó. Khi `/access off`, admin cũng ch�
 | --- | --- | --- | --- | --- |
 | Dùng bot, tạo session | có | có | có | có, trong workspace riêng |
 | Agent đầy đủ (`build`, ...) | có | không | có (`on`) | không |
-| `social-media`, `postiz-social` | có | có | có | có |
+| `social-media` | có | có | có | có |
 | Shell, đọc cả filesystem | có | không | có (`on`) | không |
 | `/vault`, `/user`, `/share` | có | không | không | không |
 | `/access` | có | có | không | không |
@@ -160,8 +160,8 @@ trong shared folder là dùng chung thật sự; đừng đặt key hay dữ li�
 | `policyForUser` | Id lạ → deny; record bị chặn → deny; user thường → workspace riêng; admin → đầy đủ khi `on` |
 | Auth middleware | Chặn trước khi handler chạy; `/user` áp dụng ngay |
 | `/access` | Tắt hết quyền chạm máy, kể cả với admin; `/access` tự nó luôn còn |
-| Chọn agent | User thường bị ép vào `social-media`/`postiz-social`; agent lưu trong settings cũng bị kiểm tra lại |
-| Quyền agent | Hai agent chuẩn **deny** `bash`, `task`, `webfetch`, `websearch`, `external_directory` |
+| Chọn agent | User thường bị ép vào `social-media`; agent lưu trong settings cũng bị kiểm tra lại |
+| Quyền agent | Agent chuẩn **deny** `shell`, `subagent`, `webfetch`, `websearch`, `external_directory`; chỉ mở các skill và namespace provider đã cấu hình |
 | Kiểm tra đường dẫn | So sánh `realpath`, không so prefix chuỗi; `..` và symlink không thoát được root |
 | Project/session | Lọc và kiểm tra lại tại điểm dùng; project cũ bị bỏ khi không còn quyền |
 | Ảnh | Ghi chủ sở hữu khi tạo, kiểm tra lại mỗi lần đọc/gửi |
@@ -173,20 +173,20 @@ Kiểm tra nhanh bằng lệnh của bot:
 
 ```text
 /projects     # chỉ thấy workspace của mình (và shared được cấp)
-/settings     # agent đang dùng phải là social-media hoặc postiz-social
+/settings     # agent đang dùng phải là social-media
 /access status
 ```
 
 ## 8. Key LLM và secret
 
 - Key thật nằm trong env của OpenCode server và/hoặc file env mode `600`.
-- User thường không có `bash` và không có `external_directory`, nên không đọc được `env`,
+- User thường không có `shell` và không có `external_directory`, nên không đọc được `env`,
   `.env`, hay file key.
 - `/vault` chỉ dành cho admin chính và chỉ khi `/access on`: giá trị bị che, tin nhắn chứa
   giá trị bị xoá, không bao giờ gửi vào model.
 - Không đưa key vào prompt, ảnh chụp màn hình, commit, tài liệu hay shared folder.
 
-Nếu sau này cấp cho user thường một agent có `bash`, mô hình này không còn đủ. Khi đó phải
+Nếu sau này cấp cho user thường một agent có `shell`, mô hình này không còn đủ. Khi đó phải
 tách Linux user/container và/hoặc dựng LLM proxy để agent chỉ thấy token giới hạn.
 
 ## 9. Cấu hình và file trạng thái

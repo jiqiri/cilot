@@ -33,6 +33,8 @@ beforeAll(async () => {
   process.env.CILOT_USER_ROOT = userRoot;
   process.env.CILOT_HOME = path.join(sandbox, "home");
   process.env.OPENCODE_CONFIG_DIR = path.join(sandbox, "home", "opencode");
+  process.env.CILOT_AGENTS_DIR = path.join(sandbox, "home", "opencode", "agents");
+  process.env.CILOT_OPENCODE_CONFIG = path.join(sandbox, "home", "opencode", "opencode.jsonc");
   process.env.OPENCODE_MODEL_PROVIDER = "opencode";
   process.env.OPENCODE_MODEL_ID = "test-model";
   process.env.OPENCODE_API_URL = "http://127.0.0.1:4096";
@@ -295,7 +297,7 @@ describe("callback handlers re-check at execution time", () => {
 describe("agent and MCP administration", () => {
   it("15. refuses an agent a standard account is not entitled to", () => {
     expect(ac.canUseAgent(STANDARD, "social-media")).toBe(true);
-    expect(ac.canUseAgent(STANDARD, "postiz-social")).toBe(true);
+    expect(ac.canUseAgent(STANDARD, "postiz-social")).toBe(false);
     expect(ac.canUseAgent(STANDARD, "build")).toBe(false);
     expect(ac.canUseAgent(STANDARD, "plan")).toBe(false);
     expect(() => ac.assertCanUseAgent(STANDARD, "build")).toThrow(/not available/);
@@ -321,40 +323,100 @@ describe("the social workflow is preserved", () => {
     "../../postiz-agent/agents/social-media.md",
   );
 
-  it("17. grants the postiz MCP namespace and image generation, denies shell", async () => {
+  it("17. grants provider namespaces, image generation and skills, denies shell", async () => {
     const body = await fs.readFile(agentPath, "utf8");
-    // Namespace grant rather than an enumerated list, so a new integration is one line.
-    expect(body).toMatch(/^\s*"postiz_\*":\s*allow\s*$/m);
+    const frontmatter = body.split("---")[1] ?? "";
+    // V2 uses the ordered `permissions:` array; the deprecated V1 map and field are gone.
+    expect(frontmatter).toMatch(/^permissions:\s*$/m);
+    expect(frontmatter).not.toMatch(/^permission:\s*$/m);
+    expect(frontmatter).not.toMatch(/^temperature:/m);
+
+    const allowAction = (action: string) =>
+      new RegExp(
+        `- action: ["']?${action.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["']?\\n\\s+resource: ["']?\\*["']?\\n\\s+effect: allow`,
+      );
+    // Namespace grants rather than enumerated tools, so a provider is one rule and a skill.
+    expect(frontmatter).toMatch(allowAction("postiz_*"));
+    expect(frontmatter).toMatch(allowAction("postflare_*"));
     // The bot's own tools come from its MCP server, so they carry the server prefix.
-    expect(body).toMatch(/^\s*"telegram_image_generate":\s*allow\s*$/m);
-    expect(body).toMatch(/^\s*"telegram_postiz_check_post":\s*allow\s*$/m);
-    expect(body).toMatch(/^\s*"telegram_postiz_upload_image":\s*allow\s*$/m);
-    expect(body).toMatch(/^\s*"bash":\s*deny\s*$/m);
-    expect(body).toMatch(/^\s*"external_directory":\s*deny\s*$/m);
+    expect(frontmatter).toMatch(allowAction("telegram_image_generate"));
+    expect(frontmatter).toMatch(allowAction("telegram_postiz_check_post"));
+    expect(frontmatter).toMatch(allowAction("telegram_postiz_upload_image"));
+    // V2 actions use shell/subagent and edit covers write/edit/patch.
+    expect(frontmatter).toMatch(/action: ["']?shell["']?\n\s+resource: ["']?\*["']?\n\s+effect: deny/);
+    expect(frontmatter).toMatch(
+      /action: ["']?external_directory["']?\n\s+resource: ["']?\*["']?\n\s+effect: deny/,
+    );
     // Deny by default first, so an unlisted tool is refused.
-    expect(body.indexOf('"\*": deny')).toBeLessThan(body.indexOf('"postiz_\*": allow'));
-    // Image reading must survive the restriction.
-    expect(body).toMatch(/^\s*"read":\s*allow\s*$/m);
+    expect(frontmatter.indexOf('action: "*"')).toBeLessThan(
+      frontmatter.indexOf('action: "postiz_*"'),
+    );
+    // Image reading and drafts must survive the restriction.
+    expect(frontmatter).toMatch(allowAction("read"));
+    expect(frontmatter).toMatch(allowAction("edit"));
+    // Skills are their own action and the deny-all rule hides them unless allowed by ID.
+    for (const skill of ["social-guidance", "postiz-guidance", "postflare-guidance"]) {
+      expect(frontmatter).toMatch(
+        new RegExp(`action: ["']?skill["']?\\n\\s+resource: ["']?${skill}["']?\\n\\s+effect: allow`),
+      );
+    }
   });
 
   it("18. needs no application change to add another MCP server", async () => {
     const body = await fs.readFile(agentPath, "utf8");
-    // Only the permission block matters here: the grant is a namespace pattern, so a
-    // `zapier_` server needs no new grant line and no change in the Telegram application.
+    // Only the permissions block matters here: the grants are namespace patterns, so a
+    // `zapier_` server needs a rule and a skill, not a change in the Telegram application.
     // The prose below the frontmatter names individual tools as workflow instructions, which
     // is not an authorization decision.
     const frontmatter = body.split("---")[1] ?? "";
-    expect(frontmatter).toContain('"postiz_*": allow');
+    expect(frontmatter).toContain('action: "postiz_*"');
+    expect(frontmatter).toContain('action: "postflare_*"');
     expect(frontmatter).not.toMatch(/postiz_integrationSchedulePostTool/);
-    // The bot's own `telegram_*` tools are enumerated because they are not part of the
-    // Postiz namespace; no Postiz API tool is named one by one.
-    expect(frontmatter).not.toMatch(/"postiz_[a-z]/);
+    // The bot's own `telegram_*` tools are enumerated because they are not part of any
+    // provider namespace; no provider API tool is named one by one.
+    expect(frontmatter).not.toMatch(/action: "postiz_[a-z]/);
+    expect(frontmatter).not.toMatch(/action: "postflare_[a-z]/);
     // And the bot's own code holds no Postiz tool allowlist to keep in step.
     const accessControl = await fs.readFile(
       path.resolve(import.meta.dirname, "../src/app/services/access-control.ts"),
       "utf8",
     );
     expect(accessControl).not.toMatch(/postiz_/);
+  });
+});
+
+describe("add-on permissions in V2 agent files", () => {
+  it("20. adds one V2 rule last and removes it cleanly", async () => {
+    const agentsDir = process.env.CILOT_AGENTS_DIR!;
+    await fs.mkdir(agentsDir, { recursive: true });
+    const source = await fs.readFile(
+      path.resolve(import.meta.dirname, "../../postiz-agent/agents/social-media.md"),
+      "utf8",
+    );
+    const target = path.join(agentsDir, "social-media.md");
+    await fs.writeFile(target, source);
+
+    const addons = await import("../src/app/services/addon-registry-service.js");
+    expect(await addons.listPermissionAgents()).toContain("social-media");
+
+    expect(await addons.setAgentPermission("social-media", "mail", "allow")).toBe(true);
+    let body = await fs.readFile(target, "utf8");
+    const rule = `  - action: "mail_*"\n    resource: "*"\n    effect: allow`;
+    expect(body).toContain(rule);
+    expect(body.indexOf(rule)).toBeGreaterThan(body.indexOf('action: "*"'));
+    expect(body.indexOf(rule)).toBeGreaterThan(body.indexOf("external_directory"));
+    expect(body.split(rule).length - 1).toBe(1);
+
+    // A second enable is idempotent.
+    expect(await addons.setAgentPermission("social-media", "mail", "allow")).toBe(true);
+    body = await fs.readFile(target, "utf8");
+    expect(body.split(rule).length - 1).toBe(1);
+
+    expect(await addons.setAgentPermission("social-media", "mail", null)).toBe(true);
+    body = await fs.readFile(target, "utf8");
+    expect(body).not.toContain('action: "mail_*"');
+    expect(body).toBe(source);
+    expect(await addons.setAgentPermission("social-media", "mail", null)).toBe(false);
   });
 });
 

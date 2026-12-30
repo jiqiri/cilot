@@ -128,6 +128,7 @@ for file in \
   "$INSTALL_ROOT/opencode-cloudflare.env" \
   "$INSTALL_ROOT/server.env" \
   "$INSTALL_ROOT/opencode-postiz.env" \
+  "$INSTALL_ROOT/opencode-postflare.env" \
   "$BOT_SOURCE_DIR/.env"; do
   remove_path "$file"
 done

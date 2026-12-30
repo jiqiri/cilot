@@ -13,12 +13,11 @@ reports the absolute `localPath` of the saved file, and the same path is in the 
 metadata field. Keep that path: it is the only way to reach the bytes later.
 
 The `data:image/jpeg;base64,...` URL on the attachment is for preview and Telegram delivery
-only. It is not a hosted URL and must never be passed to Postiz.
+only. It is not a hosted URL and must never be passed to a social provider.
 
-To attach a generated image to a Postiz post, pass the saved `localPath` to
-`postiz_upload_image`, which uploads it to the Postiz media library and returns a hosted
-`path`. Do not use `postiz_generateImageTool`; it is not configured on this instance. See
-the `postiz-guidance` skill. Never invent a different image tool.
+To attach a generated image to a social post, follow the configured provider's skill (on the
+Telegram bot, see `social-guidance` and the provider skill such as `postiz-guidance`).
+Never invent a different image tool.
 
 Choose dimensions from the user's request first. If no size is supplied, use these defaults:
 
