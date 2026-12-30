@@ -844,6 +844,7 @@ export const ko: I18nDictionary = {
   "addons.detail.header": "{name} — {state}",
   "addons.detail.accounts": "{granted} of {total} accounts",
   "addons.detail.default_policy": "Default policy: {value}",
+  "addons.detail.default_policy_button": "기본 정책",
   "addons.detail.my_profile": "My profile",
   "addons.detail.secrets": "Credentials",
   "addons.detail.test": "Test",

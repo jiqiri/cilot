@@ -817,6 +817,7 @@ export const ar: I18nDictionary = {
   "addons.detail.header": "{name} — {state}",
   "addons.detail.accounts": "{granted} of {total} accounts",
   "addons.detail.default_policy": "Default policy: {value}",
+  "addons.detail.default_policy_button": "السياسة الافتراضية",
   "addons.detail.my_profile": "My profile",
   "addons.detail.secrets": "Credentials",
   "addons.detail.test": "Test",

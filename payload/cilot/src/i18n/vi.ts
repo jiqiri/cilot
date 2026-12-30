@@ -843,6 +843,7 @@ export const vi: I18nDictionary = {
   "addons.detail.header": "{name} — {state}",
   "addons.detail.accounts": "{granted}/{total} tài khoản",
   "addons.detail.default_policy": "Chính sách mặc định: {value}",
+  "addons.detail.default_policy_button": "Chính sách mặc định",
   "addons.detail.my_profile": "Hồ sơ của tôi",
   "addons.detail.secrets": "Thông tin đăng nhập",
   "addons.detail.test": "Kiểm tra",

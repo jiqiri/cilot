@@ -173,7 +173,7 @@ export function buildDetailKeyboard(options: {
     if (addon.manifest?.scope === "per-user") {
       keyboard
         .text(
-          t("addons.detail.default_policy"),
+          t("addons.detail.default_policy_button"),
           `${ADDONS_DEFAULT}:${addon.id}`,
         )
         .row();

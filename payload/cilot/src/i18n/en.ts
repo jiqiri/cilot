@@ -836,6 +836,7 @@ export const en = {
   "addons.detail.header": "{name} — {state}",
   "addons.detail.accounts": "{granted} of {total} accounts",
   "addons.detail.default_policy": "Default policy: {value}",
+  "addons.detail.default_policy_button": "Default policy",
   "addons.detail.my_profile": "My profile",
   "addons.detail.secrets": "Credentials",
   "addons.detail.test": "Test",
