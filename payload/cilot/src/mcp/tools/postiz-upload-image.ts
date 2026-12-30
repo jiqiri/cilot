@@ -72,8 +72,12 @@ function allowedRoots(): string[] {
     .map((entry) => entry.trim())
     .filter((entry) => entry.length > 0);
 
-  const defaults = [resolveImageDir(), process.env.MCP_WORKSPACE_ROOT?.trim() || process.cwd()];
-  return [...new Set([...configured, ...defaults])];
+  // The installer sets POSTIZ_UPLOAD_ALLOWED_ROOTS to the generated-images directory.
+  // Never add process.cwd() as a fallback: the MCP server runs inside the OpenCode service
+  // and its working directory can be the owner's home, which would expose config,
+  // credentials and other accounts' files to a tool that reads paths itself.
+  if (configured.length > 0) return [...new Set(configured)];
+  return [resolveImageDir()];
 }
 
 async function realpathOf(target: string): Promise<string> {

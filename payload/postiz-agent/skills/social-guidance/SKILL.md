@@ -56,13 +56,16 @@ Useful dimensions:
 2. Read the provider schema or metadata that defines settings and character limits; do not
    guess.
 3. Draft the copy using the destination formatting rule above.
-4. Generate and upload any image before attaching it.
-5. Run any provider content checker on the finished `content` of every post and comment,
-   including comments, and fix what it reports before scheduling.
+4. Generate and upload any image before attaching it, using the provider skill's upload
+   step and attachment field (hosted URL or media id, whichever that provider expects).
+5. If the provider exposes a content checker, run it on the finished `content` of every post
+   and comment, including comments, and fix what it reports before scheduling. Postiz exposes
+   `telegram_postiz_check_post`; Postflare has no checker tool, so apply the formatting rule
+   yourself and respect the max length from `postflare_list_platforms`.
 6. Draft unless the user asked to publish now. Confirm before switching to schedule or
    immediate publish.
-7. Report the post ID, channel, and hosted URLs of attachments, and say plainly if anything
-   failed.
+7. Report the post ID, channel, and hosted URLs or media ids of attachments, and say plainly
+   if anything failed.
 
 Do not claim a file was attached, published or uploaded unless a tool call returned
 confirmation.

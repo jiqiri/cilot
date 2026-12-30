@@ -7,8 +7,9 @@
 # command the installed build has never heard of. Doing it here means an old install can
 # bootstrap itself, and there is a single code path to reason about.
 #
-# Settings are preserved. .env, settings.json and settings.json.bak are copied aside and
-# put back, so the Telegram token, the OpenCode credentials and per-account state survive.
+# Settings are preserved. .env, settings.json, settings.json.bak and user-access.json are
+# copied aside and put back, so the Telegram token, the OpenCode credentials, per-account
+# state and the /access elevation switch survive.
 #
 # Where updates come from:
 #   1. CILOT_UPDATE_URL, for a one-off override.
@@ -244,6 +245,7 @@ payload_fingerprint() {
       -not -path './node_modules/*' -not -path './dist/*' -not -path './logs/*' \
       -not -path './run/*' -not -name 'package-lock.json' \
       -not -name '.env' -not -name 'settings.json' -not -name 'settings.json.bak' \
+      -not -name 'user-access.json' \
       | LC_ALL=C sort | xargs $sum_tool 2>/dev/null | sha256sum | cut -d' ' -f1)
 }
 
@@ -348,7 +350,7 @@ sync_addons() {
 }
 
 # ------------------------------------------------------------------ update
-PRESERVE=(.env settings.json settings.json.bak)
+PRESERVE=(.env settings.json settings.json.bak user-access.json)
 PRESERVED_DIR="$WORKDIR/preserved"
 mkdir -p "$PRESERVED_DIR"
 PRESERVED=()

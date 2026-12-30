@@ -97,6 +97,8 @@ lại, không cần vào SSH sửa file.
 - Trạng thái lưu ở `user-access.json` cạnh `settings.json`, mode `600`, đọc lúc khởi động
   trước khi polling. Mặc định là **off**; file cũ của thiết kế trước (khoá `enabled`) bị bỏ
   qua để không âm thầm giữ trạng thái nguy hiểm.
+- `install.sh` và `update.sh` giữ lại `user-access.json` như `settings.json`, nên cài lại
+  không còn âm thầm tắt `/access on` đã bật trước đó.
 - Khi hạ về off, bot tự bỏ project/session đang trỏ ra ngoài workspace, kể cả session đang
   ghim, nên nội dung cũ không hiện lại sau restart.
 
@@ -166,6 +168,7 @@ trong shared folder là dùng chung thật sự; đừng đặt key hay dữ li�
 | Project/session | Lọc và kiểm tra lại tại điểm dùng; project cũ bị bỏ khi không còn quyền |
 | Ảnh | Ghi chủ sở hữu khi tạo, kiểm tra lại mỗi lần đọc/gửi |
 | Upload Postiz | Chỉ trong `POSTIZ_UPLOAD_ALLOWED_ROOTS`; file trong thư mục chung phải do cùng process MCP ghi |
+| Upload Postflare | Chỉ trong `POSTFLARE_UPLOAD_ALLOWED_ROOTS`; file trong thư mục chung phải do cùng process MCP ghi |
 | Redaction | Giảm khả năng secret lọt vào tin nhắn Telegram hoặc log |
 | Shared folder | Chỉ id được grant mới thấy; `delete` không xoá dữ liệu |
 

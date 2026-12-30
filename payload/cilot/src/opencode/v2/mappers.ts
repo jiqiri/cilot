@@ -186,6 +186,7 @@ const V1_TOOL_NAMES: Record<string, string> = {
   telegram_image_generate: "image_generate",
   telegram_postiz_check_post: "postiz_check_post",
   telegram_postiz_upload_image: "postiz_upload_image",
+  telegram_postflare_upload_image: "postflare_upload_image",
 };
 
 export function normalizeToolName(name: string): string {

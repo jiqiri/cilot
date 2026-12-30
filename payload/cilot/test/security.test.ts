@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -226,6 +226,108 @@ describe("postiz_upload_image confinement", () => {
   });
 });
 
+describe("postflare_upload_image confinement", () => {
+  const context = () => ({ signal: new AbortController().signal });
+
+  it("refuses a path outside the allowed roots before any network call", async () => {
+    process.env.POSTFLARE_UPLOAD_ALLOWED_ROOTS = path.join(sandbox, "images");
+    process.env.POSTFLARE_MCP_TOKEN = "test-token";
+    try {
+      const { postflareUploadImageTool } = await import(
+        "../src/mcp/tools/postflare-upload-image.js"
+      );
+      await expect(
+        postflareUploadImageTool.run(
+          { path: path.join(sandbox, "secret", "keys.txt") },
+          context(),
+        ),
+      ).rejects.toThrow(/outside the directories/);
+    } finally {
+      delete process.env.POSTFLARE_UPLOAD_ALLOWED_ROOTS;
+      delete process.env.POSTFLARE_MCP_TOKEN;
+    }
+  });
+
+  it("refuses a data URI and an HTTP URL instead of treating either as a local path", async () => {
+    process.env.POSTFLARE_MCP_TOKEN = "test-token";
+    try {
+      const { postflareUploadImageTool } = await import(
+        "../src/mcp/tools/postflare-upload-image.js"
+      );
+      await expect(
+        postflareUploadImageTool.run({ path: "data:image/jpeg;base64,AAAA" }, context()),
+      ).rejects.toThrow(/Data URIs/);
+      await expect(
+        postflareUploadImageTool.run({ path: "https://example.com/image.jpg" }, context()),
+      ).rejects.toThrow(/upload_media_from_url/);
+    } finally {
+      delete process.env.POSTFLARE_MCP_TOKEN;
+    }
+  });
+
+  it("refuses a file in the shared images directory that this process did not generate", async () => {
+    const imagesDir = path.join(sandbox, "images");
+    await fs.mkdir(imagesDir, { recursive: true });
+    const orphan = path.join(imagesDir, "someone-else.jpg");
+    await fs.writeFile(orphan, "not mine");
+    const previousImageDir = process.env.OPENCODE_IMAGE_DIR;
+    process.env.OPENCODE_IMAGE_DIR = imagesDir;
+    process.env.POSTFLARE_UPLOAD_ALLOWED_ROOTS = imagesDir;
+    process.env.POSTFLARE_MCP_TOKEN = "test-token";
+    try {
+      const { postflareUploadImageTool } = await import(
+        "../src/mcp/tools/postflare-upload-image.js"
+      );
+      await expect(postflareUploadImageTool.run({ path: orphan }, context())).rejects.toThrow(
+        /not generated in this session/,
+      );
+    } finally {
+      delete process.env.POSTFLARE_UPLOAD_ALLOWED_ROOTS;
+      delete process.env.POSTFLARE_MCP_TOKEN;
+      if (previousImageDir === undefined) delete process.env.OPENCODE_IMAGE_DIR;
+      else process.env.OPENCODE_IMAGE_DIR = previousImageDir;
+    }
+  });
+
+  it("uploads a generated file to /api/media and returns the media id", async () => {
+    const imagesDir = path.join(sandbox, "images");
+    await fs.mkdir(imagesDir, { recursive: true });
+    const image = path.join(imagesDir, "generated.jpg");
+    await fs.writeFile(image, Buffer.from([0xff, 0xd8, 0xff]));
+    const previousImageDir = process.env.OPENCODE_IMAGE_DIR;
+    process.env.OPENCODE_IMAGE_DIR = imagesDir;
+    process.env.POSTFLARE_UPLOAD_ALLOWED_ROOTS = imagesDir;
+    process.env.POSTFLARE_MCP_TOKEN = "test-token";
+    process.env.POSTFLARE_MCP_URL = "https://postflare.example.com/mcp";
+
+    const { rememberGeneratedFile } = await import("../src/mcp/tools/image-generate.js");
+    rememberGeneratedFile(image);
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ id: "media_123" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const { postflareUploadImageTool } = await import(
+        "../src/mcp/tools/postflare-upload-image.js"
+      );
+      const result = await postflareUploadImageTool.run({ path: image }, context());
+      expect(result.text).toContain("media_123");
+      expect(result.metadata?.id).toBe("media_123");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+      expect(url).toBe("https://postflare.example.com/api/media");
+      expect(init.method).toBe("POST");
+      expect((init.headers as Record<string, string>).Authorization).toBe("Bearer test-token");
+      expect((init.headers as Record<string, string>)["X-Filename"]).toBe("generated.jpg");
+    } finally {
+      vi.unstubAllGlobals();
+      delete process.env.POSTFLARE_UPLOAD_ALLOWED_ROOTS;
+      delete process.env.POSTFLARE_MCP_TOKEN;
+      delete process.env.POSTFLARE_MCP_URL;
+      if (previousImageDir === undefined) delete process.env.OPENCODE_IMAGE_DIR;
+      else process.env.OPENCODE_IMAGE_DIR = previousImageDir;
+    }
+  });
+});
+
 /** Load the tool's containment check directly; it is the part with the boundary in it. */
 async function loadUploadTool(): Promise<{ readOutsideRoot: (p: string) => Promise<string> }> {
   const mod = await import("../postiz-agent/postiz_upload_image.js" as string).catch(() => null);
@@ -342,6 +444,7 @@ describe("the social workflow is preserved", () => {
     expect(frontmatter).toMatch(allowAction("telegram_image_generate"));
     expect(frontmatter).toMatch(allowAction("telegram_postiz_check_post"));
     expect(frontmatter).toMatch(allowAction("telegram_postiz_upload_image"));
+    expect(frontmatter).toMatch(allowAction("telegram_postflare_upload_image"));
     // V2 actions use shell/subagent and edit covers write/edit/patch.
     expect(frontmatter).toMatch(/action: ["']?shell["']?\n\s+resource: ["']?\*["']?\n\s+effect: deny/);
     expect(frontmatter).toMatch(

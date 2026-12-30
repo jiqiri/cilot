@@ -30,6 +30,9 @@ permissions:
   - action: "telegram_postiz_upload_image"
     resource: "*"
     effect: allow
+  - action: "telegram_postflare_upload_image"
+    resource: "*"
+    effect: allow
 
   # Workspace files and drafting. The Telegram application confines the directory handed to
   # OpenCode, and `external_directory` below backs that up from the server side.

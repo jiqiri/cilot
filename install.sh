@@ -1049,25 +1049,37 @@ EOF
   chmod 644 "$INSTALL_ROOT/payload-source.txt"
   log "Installing the Cilot agent source"
 
-  # settings.json is bot state, not deployment output. In sources mode the bot resolves
-  # its app home from its working directory, so this file holds the active persona, the
-  # dismissed projects, the selected project and session, and any scheduled tasks.
-  # Wiping it on every re-run silently threw all of that away, so it is carried across.
+  # settings.json and user-access.json are bot state, not deployment output. In sources
+  # mode the bot resolves its app home from its working directory, so settings.json holds
+  # the active persona, the dismissed projects, the selected project and session, and any
+  # scheduled tasks; user-access.json holds the admin's /access elevation switch.
+  # Wiping them on every re-run silently threw that state away, so both are carried across.
   local preserved_settings=""
+  local preserved_access=""
   if [[ -f "$BOT_SOURCE_DIR/settings.json" ]]; then
     preserved_settings="$(mktemp "${TMPDIR:-/tmp}/opencode-settings.XXXXXX")"
     cp -a "$BOT_SOURCE_DIR/settings.json" "$preserved_settings"
+  fi
+  if [[ -f "$BOT_SOURCE_DIR/user-access.json" ]]; then
+    preserved_access="$(mktemp "${TMPDIR:-/tmp}/opencode-user-access.XXXXXX")"
+    cp -a "$BOT_SOURCE_DIR/user-access.json" "$preserved_access"
   fi
 
   rm -rf "$BOT_SOURCE_DIR"
   mkdir -p "$BOT_SOURCE_DIR"
   cp -a "$PAYLOAD_DIR/cilot/." "$BOT_SOURCE_DIR/"
-  rm -rf "$BOT_SOURCE_DIR/node_modules" "$BOT_SOURCE_DIR/dist" "$BOT_SOURCE_DIR/logs" "$BOT_SOURCE_DIR/.env" "$BOT_SOURCE_DIR/settings.json" "$BOT_SOURCE_DIR/settings.json.bak"
+  rm -rf "$BOT_SOURCE_DIR/node_modules" "$BOT_SOURCE_DIR/dist" "$BOT_SOURCE_DIR/logs" "$BOT_SOURCE_DIR/.env" "$BOT_SOURCE_DIR/settings.json" "$BOT_SOURCE_DIR/settings.json.bak" "$BOT_SOURCE_DIR/user-access.json"
 
   if [[ -n "$preserved_settings" ]]; then
     cp -a "$preserved_settings" "$BOT_SOURCE_DIR/settings.json"
     rm -f "$preserved_settings"
     log "Preserved existing bot settings"
+  fi
+  if [[ -n "$preserved_access" ]]; then
+    cp -a "$preserved_access" "$BOT_SOURCE_DIR/user-access.json"
+    rm -f "$preserved_access"
+    chmod 600 "$BOT_SOURCE_DIR/user-access.json"
+    log "Preserved existing access switch state"
   fi
 
   local npm_log="$INSTALL_ROOT/npm-install.log"
@@ -1188,6 +1200,9 @@ EOF
     cat >"$postflare_env" <<EOF
 POSTFLARE_MCP_TOKEN=${POSTFLARE_MCP_TOKEN-}
 POSTFLARE_MCP_URL=${POSTFLARE_MCP_URL-}
+# postflare_upload_image reads local files itself, so it is confined to the
+# generated-images directory instead of accepting any absolute path the model names.
+POSTFLARE_UPLOAD_ALLOWED_ROOTS=${OPENCODE_IMAGE_DIR:-$CILOT_DATA_DIR/opencode-generated-images}
 EOF
   else
     : >"$postflare_env"

@@ -10,8 +10,9 @@ A Linux user-level installer for:
 - OpenCode V2 (`2.0.11` on a fresh install; an existing CLI is kept) on `127.0.0.1:5100`
 - An isolated OpenCode `2.2.5` server for the Cilot agent on `127.0.0.1:4096`
 - The Cilot agent source (`payload/cilot`), built with npm
-- The Telegram tools (`image_generate`, `postiz_check_post`, `postiz_upload_image`) served
-  by the bot's own local MCP server, plus a Cloudflare Workers AI `image_generate` plugin
+- The Telegram tools (`image_generate`, `postiz_check_post`, `postiz_upload_image`,
+  `postflare_upload_image`) served by the bot's own local MCP server, plus a Cloudflare
+  Workers AI `image_generate` plugin
   for the main OpenCode server
 - User systemd services for OpenCode and the Cilot agent
 
@@ -449,16 +450,22 @@ systemctl --user restart cilot-server.service
 ### Image attachments and social providers
 
 `telegram_image_generate` (Cloudflare Workers AI) generates the JPEG and saves it to disk,
-returning the absolute path in its output text. Postiz schedules posts with
-`postsAndComments[].attachments` as an array of hosted HTTPS URLs, so a local file cannot be
-attached directly. The sequence is:
+returning the absolute path in its output text. Neither provider accepts a local file or a
+`data:` URI directly, but they expect different attachment values:
 
-1. `telegram_image_generate` -> reports the saved `localPath`
-2. `telegram_postiz_upload_image` with that `localPath` -> returns a hosted `path`
-3. `postiz_integrationSchedulePostTool` with that `path` in `attachments`
+- **Postiz** takes `postsAndComments[].attachments` as an array of hosted HTTPS URLs:
+  1. `telegram_image_generate` -> reports the saved `localPath`
+  2. `telegram_postiz_upload_image` with that `localPath` -> returns a hosted `path`
+  3. `postiz_integrationSchedulePostTool` with that `path` in `attachments`
+- **Postflare** takes media ids in `media` / `thread[].media` / `accounts[].media`:
+  1. `telegram_image_generate` -> reports the saved `localPath`
+  2. `telegram_postflare_upload_image` with that `localPath` -> uploads to
+     `POST <Postflare origin>/api/media` and returns a media `id`
+  3. `postflare_create_post` with that id in `media`, attributed with the playbook's
+     `playbookId`/`playbookVersion`
 
-The `telegram_` prefix is the MCP server name: these three tools come from the bot's local
-MCP server, not from a `tools/` directory. The agent prompts and skills use those names; the
+The `telegram_` prefix is the MCP server name: these tools come from the bot's local MCP
+server, not from a `tools/` directory. The agent prompts and skills use those names; the
 bot's own event handling still keys off the V1 names through the adapter.
 
 `telegram_postiz_upload_image` exists because the Postiz MCP surface only exposes
@@ -467,9 +474,13 @@ files have no public URL and there is no inbound port, so the upload goes throug
 public API at `POST $POSTIZ_API_URL/public/v1/upload` instead.
 
 Because the tool reads files itself, it does not go through OpenCode's `read` permission.
-It is confined to `POSTIZ_UPLOAD_ALLOWED_ROOTS`, and a file in the shared
+It is confined to `POSTIZ_UPLOAD_ALLOWED_ROOTS` (when unset, only the generated-images
+directory; the process working directory is never added), and a file in the shared
 `opencode-generated-images` directory is refused unless the same MCP process wrote it: each
 workspace gets its own process, so one account cannot publish another account's image.
+`telegram_postflare_upload_image` applies the same rule with `POSTFLARE_UPLOAD_ALLOWED_ROOTS`
+and uploads raw bytes to `POST <Postflare origin>/api/media` with the bearer token and an
+`X-Filename` header.
 
 That endpoint uses a different auth header format than the MCP transport:
 
@@ -484,10 +495,17 @@ stripping the trailing `/mcp` and writes all three variables to
 loaded by both OpenCode services.
 
 Postflare is registered independently as the `postflare` MCP server when both
-`POSTFLARE_MCP_URL` and `POSTFLARE_MCP_TOKEN` are set, with its token in
-`~/.local/share/cilot/opencode-postflare.env`. Its tool names and upload contract are not
-documented yet; `postflare-guidance` is a placeholder that tells the agent to inspect the
-exposed tools instead of guessing.
+`POSTFLARE_MCP_URL` and `POSTFLARE_MCP_TOKEN` are set, with its token, URL and
+`POSTFLARE_UPLOAD_ALLOWED_ROOTS` in `~/.local/share/cilot/opencode-postflare.env`. The
+verified contract lives in `postflare-guidance`: 27 tools (`postflare_list_accounts`,
+`postflare_list_platforms`, playbooks, media upload, `postflare_create_post`, post
+management and analytics). The typical sequence is `list_accounts` -> `list_platforms` ->
+`search_playbooks`/`get_playbook` -> upload media -> `create_post` with
+`playbookId`/`playbookVersion`; `scheduledAt` is `null` for a draft, an ISO date to
+schedule, or `"now"` to publish. Media comes from `postflare_upload_media_from_url` for a
+public URL, `telegram_postflare_upload_image` for a locally generated file, or
+`postflare_create_upload_link` + `postflare_get_upload_link` for a file on the user's
+device.
 
 Generated images are written to `$XDG_DATA_HOME/opencode-generated-images`, which differs per
 service. Override with `OPENCODE_IMAGE_DIR`.
@@ -655,7 +673,7 @@ cilot-bot.service          grammy; decides who you are and what you may do
 cilot-server.service      opencode 2.2.5 on 127.0.0.1:4096
   │  enforces tool permissions itself: shell, edit, external_directory, skill, MCP
   │  agents: social-media (restricted), build, plan, …
-  │  MCP servers: telegram (image_generate, postiz_check_post, postiz_upload_image), postiz, postflare
+  │  MCP servers: telegram (image_generate, postiz_check_post, postiz_upload_image, postflare_upload_image), postiz, postflare
   ▼
 LLM provider
 
@@ -678,11 +696,11 @@ config key to load the three TypeScript tools from disk. Both gaps are closed in
 
 - `OPENCODE_API_FLAVOR=v2` switches the client to the `/api/*` surface and adapts the
   responses and events back to the shapes the Telegram UI already understands.
-- The three tools are served by a local stdio MCP server (`dist/mcp/server.js`, registered
-  as `mcp.servers.telegram` with `"codemode": false`). OpenCode names them
-  `telegram_image_generate`, `telegram_postiz_check_post` and
-  `telegram_postiz_upload_image`; the adapter maps them back to the V1 names for the bot,
-  while the agent prompts and skills use the MCP names.
+- The tools are served by a local stdio MCP server (`dist/mcp/server.js`, registered as
+  `mcp.servers.telegram` with `"codemode": false`). OpenCode names them
+  `telegram_image_generate`, `telegram_postiz_check_post`, `telegram_postiz_upload_image`
+  and `telegram_postflare_upload_image`; the adapter maps them back to the V1 names for the
+  bot where one existed, while the agent prompts and skills use the MCP names.
 
 `"codemode": false` is required: with the default, OpenCode only exposes an MCP server's
 tools inside a `tools.<server>.*` sandbox, and a direct call fails.
@@ -731,7 +749,7 @@ of the machine.
 | personal project | created on demand and shown in `/projects`, so a standard account can use `/new` before the server knows the directory |
 | OpenCode permissions | `shell`, `edit` outside the workspace, `webfetch`, `websearch` and `external_directory` are **denied in the server**, not requested in a prompt |
 | image ownership | every generated file is recorded per account and re-checked on every read and send |
-| `telegram_postiz_upload_image` | confined to `POSTIZ_UPLOAD_ALLOWED_ROOTS`, and a shared-directory file must have been written by the same MCP process; it does its own read, which OpenCode does not cover |
+| `telegram_postiz_upload_image`, `telegram_postflare_upload_image` | confined to `POSTIZ_UPLOAD_ALLOWED_ROOTS` / `POSTFLARE_UPLOAD_ALLOWED_ROOTS`, never the process working directory, and a shared-directory file must have been written by the same MCP process; they do their own reads, which OpenCode does not cover |
 | standard agents | `shell`, `subagent`, `webfetch`, `websearch` and `external_directory` are denied in the server; the picker and the stored-agent path both refuse anything outside the approved set |
 
 A restricted account has no shell, so the workspace boundary is a real boundary rather than a
@@ -761,9 +779,11 @@ Two things it deliberately does **not** do:
 - it does not decide who may use the bot. That is `/user`.
 
 The state is persisted next to `settings.json` in `user-access.json` (mode 600) and is read
-at startup before polling begins, so a restart returns to the last state. The default is
-**off**. A file written by the earlier kill-switch design (`enabled`) is ignored on purpose:
-reading it as elevation would silently keep an old install in the less safe state.
+at startup before polling begins, so a restart returns to the last state. Both `install.sh`
+and `update.sh` preserve this file like `settings.json`, so reinstalling does not silently
+drop an admin's `/access on`. The default is **off**. A file written by the earlier
+kill-switch design (`enabled`) is ignored on purpose: reading it as elevation would silently
+keep an old install in the less safe state.
 
 ### Users: `/user`
 
@@ -834,7 +854,7 @@ what the workflow needs:
 | Capability | Decision |
 | --- | --- |
 | `postiz_*`, `postflare_*` (provider MCP namespaces) | allow |
-| `telegram_image_generate`, `telegram_postiz_check_post`, `telegram_postiz_upload_image` | allow |
+| `telegram_image_generate`, `telegram_postiz_check_post`, `telegram_postiz_upload_image`, `telegram_postflare_upload_image` | allow |
 | `read`, `glob`, `grep`, `list`, `edit`, `todowrite`, `question` | allow |
 | `skill` for `social-guidance`, `postiz-guidance`, `postflare-guidance` | allow |
 | `shell`, `subagent`, `webfetch`, `websearch` | **deny** |

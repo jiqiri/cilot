@@ -51,9 +51,13 @@ The bundled `social-media` agent is a publishing workflow, not a prompt trick. C
 live in the `social-guidance` skill, and each configured provider adds its own skill:
 
 1. `telegram_image_generate` writes the image and reports its path.
-2. `telegram_postiz_upload_image` uploads it to the Postiz instance, because Postiz schedules
-   posts from hosted URLs, not local files.
-3. `postiz_integrationSchedulePostTool` schedules the post with that URL attached.
+2. The provider's upload adapter turns it into what that provider attaches:
+   `telegram_postiz_upload_image` returns a hosted URL for Postiz;
+   `telegram_postflare_upload_image` returns a media id for Postflare.
+3. The provider's create tool schedules the post: `postiz_integrationSchedulePostTool` with
+   the hosted URL, or `postflare_create_post` with the media id. Postflare also uses
+   playbooks (`postflare_search_playbooks` + `postflare_get_playbook`) and attributes the
+   post with `playbookId`/`playbookVersion`.
 
 Provider MCP servers are named after the provider (`postiz_*`, `postflare_*`), so enabling
 another provider is a configuration change plus a skill rather than a new agent.
@@ -116,7 +120,7 @@ Contract and threat model: [ADDONS.md](./ADDONS.md).
 
 The default is the safe state: `/access off`, everything inside the account's own workspace.
 `/access on` is the one command that raises the admin, and it is always reachable so a bad state
-never needs SSH to undo.
+never needs SSH to undo. The saved switch survives updates and reinstalls.
 
 ## How it fits together
 

@@ -20,8 +20,8 @@ import {
  * Two things are preserved exactly, because the bot depends on them:
  *
  *   - The file is written to disk under `OPENCODE_IMAGE_DIR`, and the absolute path is
- *     reported. `postiz_upload_image` takes that path, and the bot records ownership from
- *     it.
+ *     reported. `postiz_upload_image` and `postflare_upload_image` take that path, and the
+ *     bot records ownership from it.
  *   - A `data:` URI for the same bytes travels as image content, so the image itself reaches
  *     Telegram without the bot having to read the file back.
  */
@@ -125,7 +125,7 @@ function errorDetail(body: string): string {
 export const imageGenerateTool: McpTool = {
   name: "image_generate",
   description:
-    "Generate one JPEG image with Cloudflare Workers AI and save it to disk. Use this for illustrations, thumbnails, featured images, and other raster image requests. Returns the saved local file path; pass that path to postiz_upload_image to attach it to a Postiz post. Supports explicit WIDTHxHEIGHT sizes and common aspect ratios.",
+    "Generate one JPEG image with Cloudflare Workers AI and save it to disk. Use this for illustrations, thumbnails, featured images, and other raster image requests. Returns the saved local file path; pass that path to postiz_upload_image for Postiz or postflare_upload_image for Postflare to attach it to a post. Supports explicit WIDTHxHEIGHT sizes and common aspect ratios.",
   inputSchema: {
     type: "object",
     properties: {
@@ -204,7 +204,8 @@ export const imageGenerateTool: McpTool = {
       text:
         `Generated a ${width}x${height} JPEG image using Cloudflare Workers AI (${MODEL}).\n` +
         `Saved to: ${localPath}\n` +
-        `To attach it to a Postiz post, upload the file first: postiz_upload_image({ path: "${localPath}" }).`,
+        `To attach it to a post, upload the file first: postiz_upload_image({ path: "${localPath}" }) ` +
+        `for Postiz, or postflare_upload_image({ path: "${localPath}" }) for Postflare.`,
       files: [
         {
           uri: `data:image/jpeg;base64,${imageBase64}`,
