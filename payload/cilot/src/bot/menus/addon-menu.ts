@@ -429,7 +429,9 @@ export function buildSecretsKeyboard(
 ): InlineKeyboard {
   const keyboard = new InlineKeyboard();
   for (const entry of status) {
-    const short = entry.key.replace(/^MAIL_IMAP_/, "").slice(0, 24);
+    const short = entry.key.startsWith("MAIL_POP3_")
+      ? `POP3 ${entry.key.slice("MAIL_POP3_".length)}`
+      : entry.key.replace(/^MAIL_IMAP_/, "").slice(0, 24);
     keyboard
       .text(`${entry.set ? "✓ " : ""}${short}`.slice(0, 64), `${ADDONS_SECRET}:${addon.id}:${accountId}:${entry.key}`)
       .row();

@@ -3,6 +3,22 @@ import type { FetchMessageObject, ListResponse, MessageStructureObject, SearchOb
 import { AddonError, fail } from "../shared/errors.js";
 import { requireSecret, type Secrets } from "../shared/secrets.js";
 import type { Profile } from "../shared/profile.js";
+import { snippetOf, stripHtml } from "./format.js";
+import type {
+  AttachmentInfo,
+  DownloadedPart,
+  FolderInfo,
+  MessageDetail,
+  MessageSummary,
+} from "./types.js";
+
+export type {
+  AttachmentInfo,
+  DownloadedPart,
+  FolderInfo,
+  MessageDetail,
+  MessageSummary,
+} from "./types.js";
 
 /**
  * One connection per call, closed in `finally`.
@@ -13,44 +29,6 @@ import type { Profile } from "../shared/profile.js";
  * `MOVE`, `APPEND`, `EXPUNGE` or `SEND` anywhere, so "read-only" is a property of the code
  * rather than a promise in a document.
  */
-
-export interface FolderInfo {
-  path: string;
-  name: string;
-  delimiter: string;
-  specialUse?: string;
-  messages?: number;
-  unseen?: number;
-}
-
-export interface MessageSummary {
-  uid: number;
-  messageId: string;
-  folder: string;
-  from: string;
-  to: string;
-  subject: string;
-  date: string;
-  snippet: string;
-  labels: string[];
-  unread: boolean;
-  size: number;
-}
-
-export interface AttachmentInfo {
-  part: string;
-  filename: string;
-  mime: string;
-  size: number;
-  inline: boolean;
-}
-
-export interface MessageDetail extends MessageSummary {
-  cc: string;
-  text: string;
-  bodyTruncated: boolean;
-  attachments: AttachmentInfo[];
-}
 
 function addressList(
   addresses: ReadonlyArray<{ name?: string; address?: string }> | undefined,
@@ -199,25 +177,6 @@ export function textPartOf(node: MessageStructureObject | undefined): string | n
     if (found) return found;
   }
   return null;
-}
-
-function stripHtml(value: string): string {
-  return value
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-function snippetOf(value: string): string {
-  const collapsed = value.replace(/\s+/g, " ").trim();
-  return collapsed.length > 240 ? `${collapsed.slice(0, 239)}…` : collapsed;
 }
 
 async function snippetFor(
@@ -420,13 +379,6 @@ export async function readMessage(
       attachments: collectAttachments(message.bodyStructure),
     };
   });
-}
-
-export interface DownloadedPart {
-  info: AttachmentInfo;
-  buffer: Buffer;
-  /** True when the server had more bytes than the limit allowed. */
-  truncated: boolean;
 }
 
 export async function downloadParts(

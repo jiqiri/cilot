@@ -1,6 +1,16 @@
 import { ImapFlow } from "imapflow";
 import { AddonError, fail } from "../shared/errors.js";
 import { requireSecret } from "../shared/secrets.js";
+import { snippetOf, stripHtml } from "./format.js";
+/**
+ * One connection per call, closed in `finally`.
+ *
+ * A pooled connection would be faster and would also outlive a revoked grant, holding a
+ * credential for an account that no longer has access. The mailbox itself is opened
+ * read-only, and no mutating command appears in this file: there is no `STORE`, `COPY`,
+ * `MOVE`, `APPEND`, `EXPUNGE` or `SEND` anywhere, so "read-only" is a property of the code
+ * rather than a promise in a document.
+ */
 function addressList(addresses) {
     if (!addresses || addresses.length === 0)
         return "";
@@ -147,23 +157,6 @@ export function textPartOf(node) {
             return found;
     }
     return null;
-}
-function stripHtml(value) {
-    return value
-        .replace(/<style[\s\S]*?<\/style>/gi, " ")
-        .replace(/<script[\s\S]*?<\/script>/gi, " ")
-        .replace(/<[^>]+>/g, " ")
-        .replace(/&nbsp;/gi, " ")
-        .replace(/&amp;/gi, "&")
-        .replace(/&lt;/gi, "<")
-        .replace(/&gt;/gi, ">")
-        .replace(/&quot;/gi, '"')
-        .replace(/\s+/g, " ")
-        .trim();
-}
-function snippetOf(value) {
-    const collapsed = value.replace(/\s+/g, " ").trim();
-    return collapsed.length > 240 ? `${collapsed.slice(0, 239)}…` : collapsed;
 }
 async function snippetFor(client, message, isHtml) {
     const part = textPartOf(message.bodyStructure);

@@ -7,6 +7,7 @@ import {
   defaultProfile,
   loadProfile,
   requireReadableScope,
+  requiredSecretKeys,
   validateProfile,
 } from "../dist/shared/profile.js";
 
@@ -129,5 +130,33 @@ describe("shared/profile", () => {
 
   it("does not require a scope in mailbox mode", () => {
     assert.doesNotThrow(() => requireReadableScope({ mode: "mailbox" }));
+  });
+
+  it("only requires secrets whose protocol condition matches the profile", () => {
+    const withSecrets = {
+      ...manifest,
+      secrets: [
+        {
+          key: "MAIL_IMAP_HOST",
+          required: true,
+          when: { field: "protocol", equals: "imap" },
+        },
+        {
+          key: "MAIL_POP3_HOST",
+          required: true,
+          when: { field: "protocol", equals: "pop3" },
+        },
+        { key: "ALWAYS", required: true },
+      ],
+    };
+    assert.deepEqual(requiredSecretKeys(withSecrets, { protocol: "imap" }), [
+      "MAIL_IMAP_HOST",
+      "ALWAYS",
+    ]);
+    assert.deepEqual(requiredSecretKeys(withSecrets, { protocol: "pop3" }), [
+      "MAIL_POP3_HOST",
+      "ALWAYS",
+    ]);
+    assert.deepEqual(requiredSecretKeys(withSecrets, {}), ["ALWAYS"]);
   });
 });

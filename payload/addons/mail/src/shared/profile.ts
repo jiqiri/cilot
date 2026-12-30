@@ -22,6 +22,19 @@ export interface ConfigSchema {
   [key: string]: ConfigField;
 }
 
+export interface SecretCondition {
+  field: string;
+  equals: string | number | boolean;
+}
+
+export interface ManifestSecret {
+  key: string;
+  label?: string;
+  required?: boolean;
+  secret?: boolean;
+  when?: SecretCondition;
+}
+
 export interface Manifest {
   id: string;
   name: string;
@@ -29,7 +42,7 @@ export interface Manifest {
   entry: string;
   scope: "global" | "per-user";
   tools: Array<{ name: string; summary?: string; readOnly?: boolean }>;
-  secrets?: Array<{ key: string; label?: string; required?: boolean; secret?: boolean }>;
+  secrets?: ManifestSecret[];
   config?: ConfigSchema;
   minCilotVersion?: string;
 }
@@ -155,6 +168,18 @@ export function validateProfile(manifest: Manifest, profile: Profile): void {
         fail("invalid_config", `Field "${key}" has an unsupported type.`);
     }
   }
+}
+
+export function secretRequiredForProfile(entry: ManifestSecret, profile: Profile): boolean {
+  if (entry.required === false) return false;
+  if (entry.when && profile[entry.when.field] !== entry.when.equals) return false;
+  return true;
+}
+
+export function requiredSecretKeys(manifest: Manifest, profile: Profile): string[] {
+  return (manifest.secrets ?? [])
+    .filter((entry) => secretRequiredForProfile(entry, profile))
+    .map((entry) => entry.key);
 }
 
 /** A profile that switches to labels mode must name at least one label. */

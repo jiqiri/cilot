@@ -5,9 +5,9 @@ import { log, errorText } from "./shared/errors.js";
 import { tools, manifestInfo } from "./tools.js";
 import { resolveAccount } from "./shared/identity.js";
 import { requireGrant } from "./shared/policy.js";
-import { loadProfile } from "./shared/profile.js";
+import { loadProfile, requiredSecretKeys } from "./shared/profile.js";
 import { loadSecrets, haveAllRequired } from "./shared/secrets.js";
-import { listFolders } from "./mail/imap.js";
+import { listFoldersFor, mailProtocol } from "./mail/backend.js";
 
 /**
  * Two modes: the MCP server OpenCode starts, and `--selftest`, which `/addons → Test` runs.
@@ -30,15 +30,14 @@ async function selftest(): Promise<void> {
       account.id,
     );
     const secrets = loadSecrets(manifestInfo.configRoot, manifestInfo.manifest.scope, account.id);
-    const required = (manifestInfo.manifest.secrets ?? [])
-      .filter((entry) => entry.required !== false)
-      .map((entry) => entry.key);
+    const required = requiredSecretKeys(manifestInfo.manifest, profile);
     if (!haveAllRequired(secrets, required)) {
       throw new Error("missing_secret: required credentials are not set");
     }
-    const folders = await listFolders(secrets);
+    const folders = await listFoldersFor(secrets, profile);
     result.ok = true;
     result.mode = profile.mode;
+    result.protocol = mailProtocol(profile);
     result.folders = folders.length;
     result.unread = folders.reduce((sum, folder) => sum + (folder.unseen ?? 0), 0);
   } catch (error) {

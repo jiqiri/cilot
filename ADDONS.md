@@ -21,6 +21,13 @@ process per add-on — is unchanged.
 - **Shared code is a directory, not a package.** `payload/addons/mail/src/shared/` holds
   identity, policy, profile, secrets, audit and rate limiting. Each add-on compiles its own copy;
   there is no cross-add-on runtime dependency to version.
+- **Secrets can be conditional on profile config.** A manifest secret may declare
+  `when: { field, equals }`; the bot and the add-on's `--selftest` only treat it as required when
+  the profile matches. The mail add-on uses this so `MAIL_IMAP_*` and `MAIL_POP3_*` coexist and
+  only the selected `protocol`'s credentials are required.
+- **Mail supports IMAP and POP3.** `protocol` defaults to `imap` for existing profiles. POP3
+  maps its single `INBOX` maildrop onto the same four tools, searches locally, and uses only
+  read-path commands (no delete/reset).
 - **Labels mode reads labels *and* folders.** `configuredScope(profile)` is the union of
   `labels` and `folders`, so the default `folders: ["INBOX"]` is a usable scope instead of an
   unreachable one. A name outside that union is `not_granted`.
@@ -162,7 +169,7 @@ payload/addons/<id>/
     server.ts              entry: protocol loop
     tools.ts               the tools, their schemas and the audit wrapper
     shared/                identity, policy, profile, secrets, audit, rate limit
-    mail/                  IMAP, scope, attachments, cursor
+    mail/                  IMAP/POP3 backends, scope, attachments, cursor
   test/                    Node test runner cases against dist/
   dist/server.js           built output, committed and installed
   README.md
@@ -307,8 +314,8 @@ configuration forms **from the schema**, so adding an add-on does not require bo
 {
   "id": "mail",
   "name": "Mail",
-  "version": "1.0.0",
-  "description": "Read a mailbox, or only the labels you choose.",
+  "version": "1.1.0",
+  "description": "Read a mailbox over IMAP or POP3, or only the labels you choose.",
   "entry": "dist/server.js",
   "scope": "per-user",
   "tools": [
@@ -321,10 +328,24 @@ configuration forms **from the schema**, so adding an add-on does not require bo
       "key": "MAIL_IMAP_PASSWORD",
       "label": "IMAP password or app password",
       "required": true,
-      "secret": true
+      "secret": true,
+      "when": { "field": "protocol", "equals": "imap" }
+    },
+    {
+      "key": "MAIL_POP3_PASSWORD",
+      "label": "POP3 password or app password",
+      "required": true,
+      "secret": true,
+      "when": { "field": "protocol", "equals": "pop3" }
     }
   ],
   "config": {
+    "protocol": {
+      "type": "enum",
+      "values": ["imap", "pop3"],
+      "default": "imap",
+      "label": "Mail protocol"
+    },
     "mode": {
       "type": "enum",
       "values": ["labels", "mailbox"],
@@ -528,10 +549,17 @@ Env file format:
 
 ```dotenv
 # ~/.config/cilot/addons/mail/users/1084045244/secrets.env — mode 600
+# protocol=imap (default) — or protocol=pop3 with MAIL_POP3_* instead
 MAIL_IMAP_HOST=imap.gmail.com
 MAIL_IMAP_PORT=993
 MAIL_IMAP_USER=person@example.com
 MAIL_IMAP_PASSWORD=...
+
+# POP3 example (set protocol=pop3 in the profile):
+# MAIL_POP3_HOST=pop.example.com
+# MAIL_POP3_PORT=995
+# MAIL_POP3_USER=person@example.com
+# MAIL_POP3_PASSWORD=...
 ```
 
 Values are used literally after the first `=`; no shell expansion, no quoting rules. The parser
@@ -550,7 +578,7 @@ rejects a line without `=` and rejects keys outside `^[A-Z][A-Z0-9_]*$`.
   the audit log and a failed self-test, not a crash.
 - Collisions with `telegram_*` and `postiz_*` are impossible by construction, because the server
   name is the add-on `id` and ids cannot be `telegram` or `postiz`.
-- Every tool declares `readOnly: true|false`. All v1 mail IMAP tools are read-only. A future tool
+- Every tool declares `readOnly: true|false`. All v1 mail tools (IMAP and POP3) are read-only. A future tool
   that changes the mailbox must be `readOnly: false` and is refused unless the admin set
   `allowWrite: true` in that account's profile. `mail_ack` is not in this category: it writes the
   local cursor only, never the mailbox.
@@ -669,7 +697,7 @@ not_granted: this account has no access to the mail add-on.
 | `invalid_config` | profile fails schema validation | report the field; do not guess |
 | `missing_secret` | a required secret is absent | ask the user/admin to add it, never echo the key's value |
 | `too_large` | an attachment exceeds `attachmentMaxMB` | report the name and limit; do not retry |
-| `upstream_error` | IMAP/DNS/auth failure | report a short cause; do not retry in a loop |
+| `upstream_error` | IMAP/POP3/DNS/auth failure | report a short cause; do not retry in a loop |
 | `rate_limited` | the add-on's own per-account budget is exhausted | stop and report |
 
 Rules:
@@ -697,7 +725,7 @@ The add-on supports this with state, not with a background process:
 - `mail_search` accepts `since` and `excludeSeen`, and returns `uid`/`messageId` for each hit.
 - `mail_mark_seen` is **not** a tool. Marking is a side effect of a successful *notification*
   delivery, performed by the scheduled task through a small `mail_ack` write tool that only
-  updates the cursor file. It never writes to the mailbox, so "read-only" stays true for IMAP.
+  updates the cursor file. It never writes to the mailbox, so "read-only" stays true for IMAP and POP3.
 - The cursor is per account and per add-on, so two accounts never acknowledge each other's mail.
 
 Phase 3, only if needed: an add-on → bot notification channel over a Unix socket in
@@ -710,7 +738,7 @@ the bot token. That is a separate design and is not part of 1.1.0.
 
 ### 13.1 Scope
 
-Read-only IMAP. Two modes:
+Read-only IMAP or POP3. Two modes:
 
 | Mode | What `mail_search` may look at | Typical use |
 | --- | --- | --- |
@@ -725,10 +753,10 @@ while another is broad.
 
 | Tool (full name) | Arguments | Returns |
 | --- | --- | --- |
-| `mail_labels` | none | folder/label names with unread counts. Used to discover valid labels. |
+| `mail_labels` | none | folder/label names with unread counts. Used to discover valid labels. POP3 returns only `INBOX`. |
 | `mail_search` | `query?`, `label?`, `folder?`, `since?`, `limit?`, `excludeSeen?` | up to `limit` (capped by config `maxResults`) summaries: `uid`, `messageId`, `from`, `subject`, `date`, `snippet`, `labels` |
 | `mail_read` | `uid`, `folder?`, `attachments?` | one message: headers, text body (truncated to 20 KB), attachment names and sizes; with `attachments: "download"`, the files are written to the workspace and returned as resource links |
-| `mail_ack` | `messageIds[]` | advances the cursor. Write tool, cursor only, never IMAP. |
+| `mail_ack` | `messageIds[]` | advances the cursor. Write tool, cursor only, never IMAP/POP3. |
 
 Argument rules:
 
@@ -738,7 +766,8 @@ Argument rules:
   In `mailbox` mode, any folder is allowed.
 - `limit` is clamped to `maxResults`; asking for more is not an error, it just returns the cap
   and says so in the text.
-- `query` is passed to IMAP `SEARCH`; the add-on never builds a raw command string.
+- `query` is passed to IMAP `SEARCH`; on POP3 it searches headers/body locally because POP3 has no search command. The add-on never builds a raw IMAP command string.
+- POP3 has one maildrop (`INBOX`), no flags and no arrival date. `since` uses the `Date` header, `unread` is reported as `false`, and any folder other than `INBOX` is `invalid_config`.
 - `mail_read` on a `uid` outside the configured scope returns `not_granted`, not "not found".
 - `attachments` is `none`, `list` or `download`, defaulting to the profile's `attachments` field.
   It can only narrow that field, never widen it: a `use` account cannot ask for `download` when
@@ -749,6 +778,7 @@ Argument rules:
 
 ```json
 {
+  "protocol": "imap",
   "mode": "labels",
   "labels": [],
   "folders": ["INBOX"],
@@ -764,7 +794,7 @@ Argument rules:
 `not_configured`. This is the safe default: nothing is readable until the operator names what is
 readable.
 
-### 13.4 Read-only IMAP, writable workspace
+### 13.4 Read-only IMAP/POP3, writable workspace
 
 The mailbox is never modified. The workspace is, because an attachment has to land somewhere for
 the agent to send it.
@@ -773,6 +803,8 @@ Mailbox rules:
 
 - No `SEND`, `APPEND`, `STORE`, `COPY`, `MOVE`, `EXPUNGE` in the IMAP client's allowed command
   set. The connection is opened with the read-only mailbox flag where the server supports it.
+- POP3 uses only the read path (`USER`, `PASS`, `STAT`, `LIST`, `UIDL`, `TOP`, `RETR`, `QUIT`,
+  plus `STLS` on port 110). There is no delete, reset, mark-read or send command.
 - `markAsRead` is not a config field. A message read through the tool stays unread unless the
   user reads it in their own client. This surprises some operators, so `/addons` says it on the
   Mail screen.
@@ -795,7 +827,7 @@ Attachment rules:
 - Files are not cleaned up automatically. They are in the account's workspace, where the user can
   delete them; `mail_attachments_clean` is deliberately not a tool in v1.
 
-### 13.5 IMAP details
+### 13.5 IMAP and POP3 details
 
 - **Authentication: IMAP `AUTH=PLAIN` over TLS, using an app password.** This is the decision for
   1.1.0. It needs no OAuth application registration, works with Gmail, Outlook/Microsoft 365
@@ -805,6 +837,11 @@ Attachment rules:
   `MAIL_IMAP_ACCESS_TOKEN` later without changing the file layout.
 - IMAP over TLS on 993 by default; `starttls` on 143 is allowed by config. A server that offers
   neither is refused with `not_configured`.
+- POP3 uses implicit TLS on 995 by default; port 110 requires STARTTLS and is refused if the
+  server does not offer it. Credentials never cross a cleartext socket.
+- POP3 has no folders, flags or server-side search. It fetches `TOP` (or falls back to `RETR`)
+  and filters locally; `mail_read` downloads the full message (25 MB cap) because POP3 has no
+  partial-body fetch. Message uids are POP3 sequence numbers, valid for the current maildrop.
 - Host, port, user and password come from the profile's env file. The account is the cwd's id, so
   a profile cannot be pointed at another account's mailbox by a tool argument.
 - One connection per tool call, closed in `finally`. No pooled connection that could outlive a
@@ -1014,11 +1051,11 @@ advertise an empty screen.
 - Errors: every code in §11 is produced by the documented condition and carries no secret.
 - Mail: label scope refuses an unlisted label; `mailbox` allows it; `limit` clamps; `mail_read`
   refuses an out-of-scope uid; `attachments: "download"` cannot widen a `list` profile; no write
-  IMAP command is constructed.
+  IMAP/POP3 command is constructed.
 - Attachments: `../../etc/passwd` becomes `passwd`; a symlink target outside cwd is refused; a
   51 MB part is `too_large`; an existing name gets `-1` instead of being overwritten.
 
-### 18.2 Integration (fake IMAP server)
+### 18.2 Integration (fake mail server)
 
 - `mail_search` in `labels` mode returns only the seeded label.
 - `mail_read` truncates a 1 MB body to 20 KB and reports the truncation.
@@ -1060,10 +1097,11 @@ As in §5.1. This is a prerequisite, not a test of the implementation.
 | `payload/addons/mail/test/attachments.test.mjs` | traversal, symlink escape, overwrite, size limits |
 | `payload/addons/mail/test/cursor.test.mjs` | dedupe, per-account isolation, 500-id bound |
 | `payload/addons/mail/test/protocol.test.mjs` | initialize, tools/list, isError result, image content |
+| `payload/addons/mail/test/pop3.test.mjs` | POP3 parsing, TLS server flow, local search, attachments, read-only commands |
 | `tests/app/services/addon-*.test.ts` (bot) | manifest discovery, policy, profile, credentials, registry |
 | `tests/bot/callbacks/addon-callback-handler.test.ts` | the admin/standard split and the text stages |
 
-The integration cases in §18.2 need a fake IMAP server and are not shipped; they are covered
+The IMAP integration cases in §18.2 are covered
 manually by the `--selftest` path and the two-account walkthrough in §18.4.
 
 ---
@@ -1109,7 +1147,7 @@ payload/addons/mail/src/server.ts           entry: stdio loop, --selftest
 payload/addons/mail/src/protocol.ts         JSON-RPC framing
 payload/addons/mail/src/tools.ts            tool schemas, audit wrapper
 payload/addons/mail/src/shared/             identity, policy, profile, secrets, audit, rate limit
-payload/addons/mail/src/mail/               imap, scope, attachments, cursor
+payload/addons/mail/src/mail/               IMAP/POP3 backends, scope, attachments, cursor
 payload/addons/mail/dist/                   committed build output
 payload/addons/mail/test/                   Node test runner cases
 payload/addons/mail/README.md

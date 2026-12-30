@@ -279,7 +279,7 @@ async function renderDetail(
     profile,
     Object.keys(addon.manifest?.config ?? {}),
   );
-  const credentialsSet = await allRequiredSecretsSet(addon, perUser ? userId : null);
+  const credentialsSet = await allRequiredSecretsSet(addon, perUser ? userId : null, profile);
 
   const text = buildDetailText({
     addon,

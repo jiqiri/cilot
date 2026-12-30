@@ -107,6 +107,18 @@ export function validateProfile(manifest, profile) {
         }
     }
 }
+export function secretRequiredForProfile(entry, profile) {
+    if (entry.required === false)
+        return false;
+    if (entry.when && profile[entry.when.field] !== entry.when.equals)
+        return false;
+    return true;
+}
+export function requiredSecretKeys(manifest, profile) {
+    return (manifest.secrets ?? [])
+        .filter((entry) => secretRequiredForProfile(entry, profile))
+        .map((entry) => entry.key);
+}
 /** A profile that switches to labels mode must name at least one label. */
 export function requireReadableScope(profile) {
     if (profile.mode !== "labels")

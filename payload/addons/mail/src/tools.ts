@@ -16,13 +16,13 @@ import { loadSecrets, type Secrets } from "./shared/secrets.js";
 import { takeBudget } from "./shared/rate-limit.js";
 import type { Tool, ToolResult } from "./protocol.js";
 import {
-  collectAttachments,
-  downloadParts,
-  listFolders,
-  readMessage,
-  searchMessages,
-  type FolderInfo,
-} from "./mail/imap.js";
+  downloadPartsFor,
+  listFoldersFor,
+  mailProtocol,
+  readMessageFor,
+  searchMessagesFor,
+} from "./mail/backend.js";
+import type { AttachmentInfo, FolderInfo } from "./mail/types.js";
 import {
   configuredScope,
   isLabelsMode,
@@ -180,7 +180,7 @@ function json(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
 
-function attachmentLines(attachments: ReturnType<typeof collectAttachments>): string[] {
+function attachmentLines(attachments: AttachmentInfo[]): string[] {
   if (attachments.length === 0) return ["Attachments: none"];
   return [
     `Attachments: ${attachments.length}`,
@@ -197,10 +197,11 @@ const UNTRUSTED_END = "----- END UNTRUSTED MESSAGE BODY -----";
 const folderCache = new Map<string, { at: number; folders: FolderInfo[] }>();
 
 async function listedFolders(context: CallContext, force = false): Promise<FolderInfo[]> {
-  const cached = folderCache.get(context.accountId);
+  const key = `${context.accountId}:${mailProtocol(context.profile)}`;
+  const cached = folderCache.get(key);
   if (!force && cached && Date.now() - cached.at < 30_000) return cached.folders;
-  const folders = await listFolders(context.secrets);
-  folderCache.set(context.accountId, { at: Date.now(), folders });
+  const folders = await listFoldersFor(context.secrets, context.profile);
+  folderCache.set(key, { at: Date.now(), folders });
   return folders;
 }
 
@@ -258,10 +259,10 @@ const searchTool: Tool = {
     properties: {
       query: {
         type: "string",
-        description: "Text to search for (IMAP TEXT; subject, headers and body).",
+        description: "Text to search for (subject, headers and body).",
       },
       label: { type: "string", description: "A label or folder name from mail_labels." },
-      folder: { type: "string", description: "A folder name; same meaning as label for IMAP." },
+      folder: { type: "string", description: "A folder name; same meaning as label. POP3 has only INBOX." },
       since: { type: "string", description: "ISO date; defaults to the profile's sinceDays." },
       limit: {
         type: "number",
@@ -302,7 +303,7 @@ const searchTool: Tool = {
 
     const collected = [];
     for (const target of targets) {
-      collected.push(...(await searchMessages(context.secrets, target, query, since, limit)));
+      collected.push(...(await searchMessagesFor(context.secrets, context.profile, target, query, since, limit)));
     }
 
     const deduped = new Map<string, (typeof collected)[number]>();
@@ -363,7 +364,7 @@ const readTool: Tool = {
       ? readTarget(context.profile, [], label, folder)
       : readTarget(context.profile, await listedFolders(context), label, folder);
 
-    const detail = await readMessage(context.secrets, target, uid, context.profile);
+    const detail = await readMessageFor(context.secrets, context.profile, target, uid);
     const mode = narrow(requested as AttachmentMode | undefined, context.profile.attachments);
 
     const lines: string[] = [
@@ -384,8 +385,9 @@ const readTool: Tool = {
 
     if (mode === "download" && detail.attachments.length > 0) {
       const maxMB = Math.min(50, Math.max(1, Number(context.profile.attachmentMaxMB ?? 10)));
-      const parts = await downloadParts(
+      const parts = await downloadPartsFor(
         context.secrets,
+        context.profile,
         target,
         uid,
         detail.attachments,

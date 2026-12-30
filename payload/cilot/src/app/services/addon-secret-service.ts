@@ -1,7 +1,12 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
-import type { InstalledAddon } from "./addon-manifest-service.js";
-import { AddonConfigError } from "./addon-config-service.js";
+import type { AddonSecretField, InstalledAddon } from "./addon-manifest-service.js";
+import {
+  AddonConfigError,
+  defaultProfile,
+  readProfile,
+  type AddonProfile,
+} from "./addon-config-service.js";
 
 /**
  * Per-profile credentials, in the env file the add-on reads after it resolves the account.
@@ -118,16 +123,46 @@ export async function deleteSecret(
   }
 }
 
+function secretApplies(entry: AddonSecretField, profile: AddonProfile): boolean {
+  if (!entry.when) return true;
+  return profile[entry.when.field] === entry.when.equals;
+}
+
+async function resolveSecretProfile(
+  addon: InstalledAddon,
+  accountId: number | null,
+  profile?: AddonProfile,
+): Promise<AddonProfile> {
+  if (profile) return profile;
+  if (!addon.manifest) return {};
+  if (addon.manifest.scope === "per-user" && accountId !== null) {
+    try {
+      return (await readProfile(addon, accountId)).profile;
+    } catch {
+      // Fall through to defaults: an unreadable profile must not mark the wrong keys required.
+    }
+  }
+  try {
+    return await defaultProfile(addon);
+  } catch {
+    return {};
+  }
+}
+
 /** `set` or `not set` only. A value never leaves this module through the UI. */
 export async function secretStatus(
   addon: InstalledAddon,
   accountId: number | null,
+  profile?: AddonProfile,
 ): Promise<SecretStatus[]> {
-  const values = await readSecrets(addon, accountId).catch((): SecretsDocument => ({}));
+  const [values, resolved] = await Promise.all([
+    readSecrets(addon, accountId).catch((): SecretsDocument => ({})),
+    resolveSecretProfile(addon, accountId, profile),
+  ]);
   return (addon.manifest?.secrets ?? []).map((entry) => ({
     key: entry.key,
     label: entry.label ?? entry.key,
-    required: entry.required !== false,
+    required: entry.required !== false && secretApplies(entry, resolved),
     secret: entry.secret !== false,
     set: Boolean(values[entry.key]),
   }));
@@ -136,8 +171,9 @@ export async function secretStatus(
 export async function allRequiredSecretsSet(
   addon: InstalledAddon,
   accountId: number | null,
+  profile?: AddonProfile,
 ): Promise<boolean> {
-  const status = await secretStatus(addon, accountId);
+  const status = await secretStatus(addon, accountId, profile);
   return status.filter((entry) => entry.required).every((entry) => entry.set);
 }
 

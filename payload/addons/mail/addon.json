@@ -1,46 +1,130 @@
 {
   "id": "mail",
   "name": "Mail",
-  "version": "1.0.0",
-  "description": "Read a mailbox, or only the labels you choose.",
+  "version": "1.1.0",
+  "description": "Read a mailbox over IMAP or POP3, or only the labels you choose.",
   "entry": "dist/server.js",
   "scope": "per-user",
   "tools": [
-    { "name": "labels", "summary": "List labels and folders", "readOnly": true },
-    { "name": "search", "summary": "Search messages", "readOnly": true },
-    { "name": "read", "summary": "Read one message and its attachments", "readOnly": true },
-    { "name": "ack", "summary": "Record that messages were delivered", "readOnly": true }
+    {
+      "name": "labels",
+      "summary": "List labels and folders",
+      "readOnly": true
+    },
+    {
+      "name": "search",
+      "summary": "Search messages",
+      "readOnly": true
+    },
+    {
+      "name": "read",
+      "summary": "Read one message and its attachments",
+      "readOnly": true
+    },
+    {
+      "name": "ack",
+      "summary": "Record that messages were delivered",
+      "readOnly": true
+    }
   ],
   "secrets": [
     {
       "key": "MAIL_IMAP_HOST",
       "label": "IMAP server, for example imap.gmail.com",
       "required": true,
-      "secret": false
+      "secret": false,
+      "when": {
+        "field": "protocol",
+        "equals": "imap"
+      }
     },
     {
       "key": "MAIL_IMAP_PORT",
       "label": "IMAP port (993 for TLS, 143 for STARTTLS)",
       "required": false,
-      "secret": false
+      "secret": false,
+      "when": {
+        "field": "protocol",
+        "equals": "imap"
+      }
     },
     {
       "key": "MAIL_IMAP_USER",
-      "label": "Mailbox login",
+      "label": "IMAP mailbox login",
       "required": true,
-      "secret": false
+      "secret": false,
+      "when": {
+        "field": "protocol",
+        "equals": "imap"
+      }
     },
     {
       "key": "MAIL_IMAP_PASSWORD",
-      "label": "IMAP app password",
+      "label": "IMAP password or app password",
       "required": true,
-      "secret": true
+      "secret": true,
+      "when": {
+        "field": "protocol",
+        "equals": "imap"
+      }
+    },
+    {
+      "key": "MAIL_POP3_HOST",
+      "label": "POP3 server, for example pop.example.com",
+      "required": true,
+      "secret": false,
+      "when": {
+        "field": "protocol",
+        "equals": "pop3"
+      }
+    },
+    {
+      "key": "MAIL_POP3_PORT",
+      "label": "POP3 port (995 for TLS, 110 for STARTTLS)",
+      "required": false,
+      "secret": false,
+      "when": {
+        "field": "protocol",
+        "equals": "pop3"
+      }
+    },
+    {
+      "key": "MAIL_POP3_USER",
+      "label": "POP3 mailbox login",
+      "required": true,
+      "secret": false,
+      "when": {
+        "field": "protocol",
+        "equals": "pop3"
+      }
+    },
+    {
+      "key": "MAIL_POP3_PASSWORD",
+      "label": "POP3 password or app password",
+      "required": true,
+      "secret": true,
+      "when": {
+        "field": "protocol",
+        "equals": "pop3"
+      }
     }
   ],
   "config": {
+    "protocol": {
+      "type": "enum",
+      "values": [
+        "imap",
+        "pop3"
+      ],
+      "default": "imap",
+      "label": "Mail protocol"
+    },
     "mode": {
       "type": "enum",
-      "values": ["labels", "mailbox"],
+      "values": [
+        "labels",
+        "mailbox"
+      ],
       "default": "labels",
       "label": "What the agent may read"
     },
@@ -51,7 +135,9 @@
     },
     "folders": {
       "type": "string[]",
-      "default": ["INBOX"],
+      "default": [
+        "INBOX"
+      ],
       "label": "Folders"
     },
     "maxResults": {
@@ -70,13 +156,20 @@
     },
     "body": {
       "type": "enum",
-      "values": ["none", "text"],
+      "values": [
+        "none",
+        "text"
+      ],
       "default": "text",
       "label": "Return body text"
     },
     "attachments": {
       "type": "enum",
-      "values": ["none", "list", "download"],
+      "values": [
+        "none",
+        "list",
+        "download"
+      ],
       "default": "list",
       "label": "Attachments"
     },
@@ -89,8 +182,15 @@
     }
   },
   "capabilities": {
-    "network": ["*:993", "*:143"],
-    "fs": ["mail-attachments"]
+    "network": [
+      "*:993",
+      "*:143",
+      "*:995",
+      "*:110"
+    ],
+    "fs": [
+      "mail-attachments"
+    ]
   },
   "minCilotVersion": "1.1.0"
 }

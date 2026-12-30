@@ -1,7 +1,10 @@
 {
+  "protocol": "imap",
   "mode": "labels",
   "labels": [],
-  "folders": ["INBOX"],
+  "folders": [
+    "INBOX"
+  ],
   "maxResults": 20,
   "sinceDays": 30,
   "body": "text",

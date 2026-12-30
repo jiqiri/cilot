@@ -25,11 +25,17 @@ export type AddonConfigField =
   | { type: "enum"; values: string[]; default?: string; label?: string }
   | { type: "string[]"; default?: string[]; label?: string };
 
+export interface AddonSecretCondition {
+  field: string;
+  equals: string | number | boolean;
+}
+
 export interface AddonSecretField {
   key: string;
   label?: string;
   required?: boolean;
   secret?: boolean;
+  when?: AddonSecretCondition;
 }
 
 export interface AddonToolField {
@@ -130,11 +136,24 @@ function validateManifest(id: string, raw: unknown): AddonManifest {
         if (!isRecord(entry) || typeof entry.key !== "string" || !/^[A-Z][A-Z0-9_]*$/.test(entry.key)) {
           throw new Error(`secrets[${index}].key is not an environment variable name`);
         }
+        let when: AddonSecretCondition | undefined;
+        if (entry.when !== undefined) {
+          if (
+            !isRecord(entry.when) ||
+            typeof entry.when.field !== "string" ||
+            !entry.when.field ||
+            !["string", "number", "boolean"].includes(typeof entry.when.equals)
+          ) {
+            throw new Error(`secrets[${index}].when must name a config field and a scalar value`);
+          }
+          when = { field: entry.when.field, equals: entry.when.equals as string | number | boolean };
+        }
         return {
           key: entry.key,
           ...(typeof entry.label === "string" ? { label: entry.label } : {}),
           ...(typeof entry.required === "boolean" ? { required: entry.required } : {}),
           ...(typeof entry.secret === "boolean" ? { secret: entry.secret } : {}),
+          ...(when ? { when } : {}),
         };
       })
     : undefined;

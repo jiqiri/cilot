@@ -290,7 +290,7 @@ and [USAGE.md](./USAGE.md) (Vietnamese).
 ├── payload/
 │   ├── cilot/                  the bot source, built with npm
 │   ├── postiz-agent/           the social-media agent and provider skills
-│   ├── addons/mail/            the read-only IMAP add-on, built output included
+│   ├── addons/mail/            the read-only IMAP/POP3 mail add-on, built output included
 │   └── personas/               starter persona templates
 └── tools/                      installer helpers
 ```
