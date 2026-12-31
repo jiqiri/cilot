@@ -127,15 +127,17 @@ export function validateProfile(manifest: AddonManifest | null, profile: AddonPr
 }
 
 /**
- * Switching to labels mode without naming a label would read nothing while looking
- * configured. The save path refuses it; the read path must not, because the install seed is
- * exactly that state and an admin has to be able to open it to fix it.
+ * Switching to labels mode without naming any read scope would read nothing while looking
+ * configured. Labels and folders both describe that scope, so either one is enough. The save
+ * path refuses the empty case; the read path must not, because the install seed can be in
+ * that state and an admin has to be able to open it to fix it.
  */
-function refuseLabelsModeWithoutLabels(manifest: AddonManifest | null, profile: AddonProfile): void {
+function refuseLabelsModeWithoutScope(manifest: AddonManifest | null, profile: AddonProfile): void {
   if (manifest?.id !== "mail" || profile.mode !== "labels") return;
   const labels = Array.isArray(profile.labels) ? profile.labels : [];
-  if (labels.length === 0) {
-    throw new AddonConfigError("labels", "labels mode needs at least one label");
+  const folders = Array.isArray(profile.folders) ? profile.folders : [];
+  if (labels.length === 0 && folders.length === 0) {
+    throw new AddonConfigError("labels", "labels mode needs at least one label or folder");
   }
 }
 
@@ -144,7 +146,7 @@ export async function writeProfile(
   accountId: number,
   profile: AddonProfile,
 ): Promise<AddonProfile> {
-  refuseLabelsModeWithoutLabels(addon.manifest, profile);
+  refuseLabelsModeWithoutScope(addon.manifest, profile);
   validateProfile(addon.manifest, profile);
 
   const file = profilePath(addon, accountId);

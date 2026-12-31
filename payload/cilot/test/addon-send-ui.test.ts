@@ -6,6 +6,7 @@ import type { InstalledAddon } from "../src/app/services/addon-manifest-service.
 
 let tempHome: string;
 let parseFieldInput: typeof import("../src/app/services/addon-config-service.js").parseFieldInput;
+let writeProfile: typeof import("../src/app/services/addon-config-service.js").writeProfile;
 let menu: typeof import("../src/bot/menus/addon-menu.js");
 let t: typeof import("../src/i18n/index.js").t;
 
@@ -17,7 +18,9 @@ beforeAll(async () => {
   process.env.OPENCODE_MODEL_ID = "test-model";
   process.env.BOT_LOCALE = "en";
 
-  ({ parseFieldInput } = await import("../src/app/services/addon-config-service.js"));
+  ({ parseFieldInput, writeProfile } = await import(
+    "../src/app/services/addon-config-service.js"
+  ));
   menu = await import("../src/bot/menus/addon-menu.js");
   ({ t } = await import("../src/i18n/index.js"));
 });
@@ -96,6 +99,38 @@ describe("mail add-on sending UI", () => {
     expect(menu.summarizeProfileForDisplay(addon, { allowSend: true, smtpSecurity: "tls", smtpAuth: "auto" }, ["allowSend", "smtpSecurity", "smtpAuth"])).toContain("TLS/SSL");
     expect(menu.summarizeProfileForDisplay(addon, { smtpAuth: "auto" }, ["smtpAuth"])).toContain(t("addons.smtp.auto"));
     expect(menu.summarizeProfileForDisplay(addon, { smtpAuth: "auto" }, ["smtpAuth"])).not.toMatch(/\{[^}]+\}/);
+  });
+
+  it("allows saving mail settings in labels mode when folders provide the read scope", async () => {
+    const configRoot = await fs.mkdtemp(path.join(tempHome, "profile-"));
+    const mailAddon: InstalledAddon = {
+      ...addon,
+      root: path.join(configRoot, "root"),
+      configRoot,
+      stateRoot: path.join(configRoot, "state"),
+    };
+    await fs.mkdir(path.join(configRoot, "users", "630868685"), { recursive: true });
+    const saved = await writeProfile(mailAddon, 630868685, {
+      mode: "labels",
+      labels: [],
+      folders: ["INBOX"],
+      allowSend: false,
+    });
+    expect(saved.allowSend).toBe(false);
+    const enabled = await writeProfile(mailAddon, 630868685, {
+      ...saved,
+      allowSend: true,
+    });
+    expect(enabled.allowSend).toBe(true);
+
+    await expect(
+      writeProfile(mailAddon, 630868685, {
+        mode: "labels",
+        labels: [],
+        folders: [],
+        allowSend: false,
+      }),
+    ).rejects.toThrow(/labels mode needs at least one label or folder/);
   });
 
   it("routes allowSend=true through the confirmation callback and keeps plain buttons direct", () => {

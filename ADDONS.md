@@ -888,10 +888,11 @@ Argument rules:
 }
 ```
 
-`mode: labels` with an empty `labels` list is valid at install time but blocks `mail_search` with
-`not_configured`. This is the safe default: nothing is readable until the operator names what is
-readable. Existing profiles without the new send fields inherit `allowSend: false` on load, so a
-deployment upgrade never turns sending on by itself.
+`mode: labels` with empty `labels` and `folders` is valid at install time but blocks
+`mail_search` with `not_configured`. The shipped `folders: ["INBOX"]` means the default labels
+profile can still read INBOX; naming either labels or folders defines the scope. Existing
+profiles without the new send fields inherit `allowSend: false` on load, so a deployment upgrade
+never turns sending on by itself.
 
 ### 13.4 Read-only IMAP/POP3, writable workspace
 
