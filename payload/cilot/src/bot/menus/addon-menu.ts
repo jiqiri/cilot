@@ -66,11 +66,27 @@ function scopeLabel(manifest: AddonManifest | null): string {
   return manifest?.scope === "global" ? t("addons.scope.global") : t("addons.scope.per_user");
 }
 
-function fieldValue(profile: AddonProfile, key: string): string {
+function fieldValue(profile: AddonProfile, key: string, field?: AddonConfigField): string {
   const value = profile[key];
   if (Array.isArray(value)) return value.length > 0 ? value.join(", ") : t("addons.value.none");
   if (value === undefined || value === null || value === "") return t("addons.value.not_set");
+  if (typeof value === "boolean") return t(value ? "addons.boolean.yes" : "addons.boolean.no");
+  if (field?.type === "enum" && typeof value === "string") return enumLabel(key, value);
   return String(value);
+}
+
+export function summarizeProfileForDisplay(
+  addon: InstalledAddon,
+  profile: AddonProfile,
+  keys: string[],
+): string {
+  const parts: string[] = [];
+  for (const key of keys) {
+    const field = addon.manifest?.config?.[key];
+    if (!field) continue;
+    parts.push(`${field.label ?? key}: ${fieldValue(profile, key, field)}`);
+  }
+  return parts.join(" · ");
 }
 
 export function buildAddonsListText(items: AddonListItem[], isAdmin: boolean): string {
@@ -110,6 +126,7 @@ export function buildDetailText(options: {
   profileSummary: string;
   profileDefault?: boolean;
   credentialsSet: boolean;
+  sendingEnabled?: boolean;
   isAdmin: boolean;
 }): string {
   const { addon, enabled } = options;
@@ -154,6 +171,10 @@ export function buildDetailText(options: {
     );
     lines.push("");
     lines.push(t("addons.profile.read_only"));
+  }
+  if (options.sendingEnabled) {
+    lines.push("");
+    lines.push(`⚠️ ${t("addons.profile.send_enabled")}`);
   }
   return lines.join("\n");
 }
@@ -209,7 +230,7 @@ export function buildProfileText(
     "",
   ];
   for (const [key, field] of Object.entries(addon.manifest?.config ?? {})) {
-    lines.push(`${field.label ?? key}: ${fieldValue(profile, key)}`);
+    lines.push(`${field.label ?? key}: ${fieldValue(profile, key, field)}`);
   }
   return lines.join("\n");
 }
@@ -221,7 +242,7 @@ export function buildProfileKeyboard(
 ): InlineKeyboard {
   const keyboard = new InlineKeyboard();
   for (const [key, field] of Object.entries(addon.manifest?.config ?? {})) {
-    const label = `${field.label ?? key}: ${fieldValue(profile, key)}`;
+    const label = `${field.label ?? key}: ${fieldValue(profile, key, field)}`;
     keyboard.text(label.slice(0, 64), `${ADDONS_FIELD}:${addon.id}:${accountId}:${key}`).row();
   }
   keyboard.text(t("addons.detail.secrets"), `${ADDONS_SECRETS}:${addon.id}:${accountId}`).row();
@@ -237,7 +258,7 @@ export function buildFieldText(
 ): string {
   return [
     t("addons.config.field", { label: field.label ?? key }),
-    t("addons.config.current", { value: fieldValue(profile, key) }),
+    t("addons.config.current", { value: fieldValue(profile, key, field) }),
   ].join("\n");
 }
 
@@ -246,6 +267,16 @@ function enumLabel(key: string, value: string): string {
     if (value === "none") return t("addons.attachments.none");
     if (value === "download") return t("addons.attachments.download");
     return t("addons.attachments.list");
+  }
+  if (key === "smtpSecurity") {
+    if (value === "starttls") return "STARTTLS";
+    if (value === "tls") return "TLS/SSL";
+  }
+  if (key === "smtpAuth") {
+    if (value === "auto") return t("addons.smtp.auto");
+    if (value === "plain") return "PLAIN";
+    if (value === "login") return "LOGIN";
+    if (value === "cram-md5") return "CRAM-MD5";
   }
   return value;
 }
@@ -267,12 +298,14 @@ export function buildFieldKeyboard(
         keyboard.text(`${current}${enumLabel(key, value)}`.slice(0, 64), `${prefix}:${value}`).row();
       }
       break;
-    case "boolean":
+    case "boolean": {
+      const current = profile[key] === true;
       keyboard
-        .text(`✓ ${t("addons.boolean.yes")}`, `${prefix}:true`)
-        .text(`${t("addons.boolean.no")}`, `${prefix}:false`)
+        .text(`${current ? "✓ " : ""}${t("addons.boolean.yes")}`, `${prefix}:true`)
+        .text(`${!current ? "✓ " : ""}${t("addons.boolean.no")}`, `${prefix}:false`)
         .row();
       break;
+    }
     case "number":
     case "string":
     case "string[]":
@@ -371,7 +404,7 @@ export function buildAccountText(
     "",
   ];
   for (const [key, field] of Object.entries(addon.manifest?.config ?? {})) {
-    lines.push(`${field.label ?? key}: ${fieldValue(profile, key)}`);
+    lines.push(`${field.label ?? key}: ${fieldValue(profile, key, field)}`);
   }
   return lines.join("\n");
 }
@@ -386,7 +419,7 @@ export function buildAccountKeyboard(
   for (const [key, field] of Object.entries(addon.manifest?.config ?? {})) {
     keyboard
       .text(
-        `${field.label ?? key}: ${fieldValue(profile, key)}`.slice(0, 64),
+        `${field.label ?? key}: ${fieldValue(profile, key, field)}`.slice(0, 64),
         `${ADDONS_FIELD}:${addon.id}:${accountId}:${key}`,
       )
       .row();
@@ -435,7 +468,9 @@ export function buildSecretsKeyboard(
   for (const entry of status) {
     const short = entry.key.startsWith("MAIL_POP3_")
       ? `POP3 ${entry.key.slice("MAIL_POP3_".length)}`
-      : entry.key.replace(/^MAIL_IMAP_/, "").slice(0, 24);
+      : entry.key.startsWith("MAIL_SMTP_")
+        ? `SMTP ${entry.key.slice("MAIL_SMTP_".length)}`
+        : entry.key.replace(/^MAIL_IMAP_/, "").slice(0, 24);
     keyboard
       .text(`${entry.set ? "✓ " : ""}${short}`.slice(0, 64), `${ADDONS_SECRET}:${addon.id}:${accountId}:${entry.key}`)
       .row();
@@ -481,6 +516,12 @@ export function buildDefaultConfirmText(addon: InstalledAddon): string {
 
 export function buildModeConfirmText(accountId: number): string {
   return t("addons.config.mode_mailbox_confirm", {
+    account: String(accountId),
+  });
+}
+
+export function buildSendConfirmText(accountId: number): string {
+  return t("addons.config.allow_send_confirm", {
     account: String(accountId),
   });
 }

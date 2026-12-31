@@ -1,8 +1,8 @@
 {
   "id": "mail",
   "name": "Mail",
-  "version": "1.1.0",
-  "description": "Read a mailbox over IMAP or POP3, or only the labels you choose.",
+  "version": "1.2.0",
+  "description": "Read a mailbox over IMAP or POP3, and optionally send mail over SMTP when enabled.",
   "entry": "dist/server.js",
   "scope": "per-user",
   "tools": [
@@ -25,6 +25,11 @@
       "name": "ack",
       "summary": "Record that messages were delivered",
       "readOnly": true
+    },
+    {
+      "name": "send",
+      "summary": "Send a new email over SMTP (opt-in)",
+      "readOnly": false
     }
   ],
   "secrets": [
@@ -107,6 +112,56 @@
         "field": "protocol",
         "equals": "pop3"
       }
+    },
+    {
+      "key": "MAIL_SMTP_HOST",
+      "label": "SMTP server (Smtp Host), for example smtp.dynadot.com",
+      "required": true,
+      "secret": false,
+      "when": {
+        "field": "allowSend",
+        "equals": true
+      }
+    },
+    {
+      "key": "MAIL_SMTP_PORT",
+      "label": "SMTP port (Smtp Port; 587 for STARTTLS, 465 for TLS)",
+      "required": false,
+      "secret": false,
+      "when": {
+        "field": "allowSend",
+        "equals": true
+      }
+    },
+    {
+      "key": "MAIL_SMTP_USER",
+      "label": "SMTP username (Smtp Username), usually the full email address",
+      "required": true,
+      "secret": false,
+      "when": {
+        "field": "allowSend",
+        "equals": true
+      }
+    },
+    {
+      "key": "MAIL_SMTP_PASSWORD",
+      "label": "SMTP password (Smtp Password) or app password",
+      "required": true,
+      "secret": true,
+      "when": {
+        "field": "allowSend",
+        "equals": true
+      }
+    },
+    {
+      "key": "MAIL_SMTP_FROM",
+      "label": "From address (defaults to SMTP username)",
+      "required": false,
+      "secret": false,
+      "when": {
+        "field": "allowSend",
+        "equals": true
+      }
     }
   ],
   "config": {
@@ -179,6 +234,52 @@
       "min": 1,
       "max": 50,
       "label": "Max attachment (MB)"
+    },
+    "allowSend": {
+      "type": "boolean",
+      "default": false,
+      "label": "Allow sending mail"
+    },
+    "smtpSecurity": {
+      "type": "enum",
+      "values": [
+        "starttls",
+        "tls"
+      ],
+      "default": "starttls",
+      "label": "SMTP connection type (Smtp Connection Type)"
+    },
+    "smtpAuth": {
+      "type": "enum",
+      "values": [
+        "auto",
+        "plain",
+        "login",
+        "cram-md5"
+      ],
+      "default": "auto",
+      "label": "SMTP authentication type (Smtp Authentication Type)"
+    },
+    "sendMaxRecipients": {
+      "type": "number",
+      "default": 5,
+      "min": 1,
+      "max": 20,
+      "label": "Max recipients per message"
+    },
+    "sendHourlyLimit": {
+      "type": "number",
+      "default": 10,
+      "min": 1,
+      "max": 60,
+      "label": "Max sends per hour"
+    },
+    "sendAttachmentMaxMB": {
+      "type": "number",
+      "default": 10,
+      "min": 1,
+      "max": 25,
+      "label": "Max send attachment (MB)"
     }
   },
   "capabilities": {
@@ -186,10 +287,14 @@
       "*:993",
       "*:143",
       "*:995",
-      "*:110"
+      "*:110",
+      "*:465",
+      "*:587",
+      "*:2525"
     ],
     "fs": [
-      "mail-attachments"
+      "mail-attachments",
+      "workspace-read"
     ]
   },
   "minCilotVersion": "1.1.0"

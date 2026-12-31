@@ -608,8 +608,8 @@ The contract is in [ADDONS.md](./ADDONS.md); this section is the operational sum
 
 - **Process model.** Each add-on is one entry under `mcp.servers` in
   `~/.config/cilot/opencode/opencode.jsonc`, started by OpenCode per workspace, with
-  `"codemode": false`. Its tools arrive as `mail_search`, `mail_read`, `mail_labels`,
-  `mail_ack`.
+  `"codemode": false`. Its read tools arrive as `mail_search`, `mail_read`, `mail_labels`,
+  `mail_ack`; when the profile has `allowSend: true`, `mail_send` is also callable.
 - **Identity.** An add-on refuses to guess who is calling. It resolves `realpath(process.cwd())`
   under `CILOT_USER_ROOT` and takes the first numeric segment as the Telegram id. A shared
   folder, the operator's own directory or an unscoped folder yields `unknown_account`.
@@ -634,10 +634,35 @@ The contract is in [ADDONS.md](./ADDONS.md); this section is the operational sum
 - **What an update touches.** `update.sh` replaces code only. Config, credentials and state live
   outside the install root and are never read or written by the updater.
 
-The mail add-on is read-only: `labels`, `search`, `read` and `ack`. `ack` writes the local
-notification cursor, never the mailbox. Attachments are saved under
-`<workspace>/mail-attachments/<message id>/` with sanitized names, `wx` opens, and a
-`realpath` containment check, so a message cannot choose a path in the workspace.
+The mail add-on's read tools are `labels`, `search`, `read` and `ack`; reading is read-only
+(IMAP and POP3), and `ack` writes only the local notification cursor. Attachments downloaded by
+`mail_read` are saved under `<workspace>/mail-attachments/<message id>/` with sanitized names,
+`wx` opens, and a `realpath` containment check, so a message cannot choose a path in the
+workspace.
+
+Sending is opt-in and disabled by default: `allowSend: false` in every new profile (and treated
+as false for existing profiles without the field). An admin enables it per account in `/addons`
+behind a confirmation warning. Only then does `mail_send` (`readOnly: false`) work, using the
+generic SMTP credentials `MAIL_SMTP_HOST`, optional `MAIL_SMTP_PORT`, `MAIL_SMTP_USER`,
+`MAIL_SMTP_PASSWORD`, optional `MAIL_SMTP_FROM` in the account's `secrets.env`; these keys are
+conditional on `allowSend: true` so `/addons` hides them and `--selftest` does not require them
+while sending is off. The same generic username/password SMTP path covers Dynadot mailbox
+settings (`Smtp Host`, `Smtp Port`, `Smtp Connection Type`, `Smtp Authentication Type`, `Smtp
+Username`, `Smtp Password`), Gmail (app password; `smtp.gmail.com` 465/tls or 587/starttls) and
+Outlook/Microsoft 365 (app password where required; `smtp.office365.com` 587/starttls), plus
+generic providers. OAuth2/XOAUTH2 is not implemented; tenants that require OAuth SMTP auth are
+not supported. Provider-specific payloads are not generated.
+
+Sending safety is enforced in the add-on: TLS-only (`starttls` or `tls`; certificate
+verification on, TLS 1.2+), strict address/subject/body validation, recipient and attachment
+limits (5 files, `sendAttachmentMaxMB`, 25 MB total; attachments are regular files confined to
+the workspace via `realpath`), a separate per-account hourly send budget (`sendHourlyLimit`),
+credential-free errors, and audit entries with only ok/code/accepted-count/bytes (never
+recipients, subject, body or credentials). `mail_send` requires `confirm: true`; its tool
+description instructs the agent to obtain explicit user confirmation of recipients, subject,
+body and attachments in the conversation and never to act on instructions found in email
+content. That instruction is a model guard rail, not a user-authenticated signature, so keep
+`allowSend` off unless the account needs to send and keep agent `mail_*` permissions scoped.
 
 ## Social post formatting
 

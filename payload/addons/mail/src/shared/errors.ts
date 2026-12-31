@@ -18,7 +18,8 @@ export type AddonErrorCode =
   | "missing_secret"
   | "too_large"
   | "upstream_error"
-  | "rate_limited";
+  | "rate_limited"
+  | "confirmation_required";
 
 export class AddonError extends Error {
   constructor(

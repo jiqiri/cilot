@@ -244,10 +244,17 @@ export function parseFieldInput(field: AddonConfigField, text: string): unknown 
         .filter(Boolean);
       return [...new Set(values)];
     }
-    case "boolean":
-      throw new AddonConfigError(null, "use the buttons for this field");
-    case "enum":
-      throw new AddonConfigError(null, "use the buttons for this field");
+    case "boolean": {
+      if (trimmed === "true") return true;
+      if (trimmed === "false") return false;
+      throw new AddonConfigError(null, "must be true or false");
+    }
+    case "enum": {
+      if (!field.values.includes(trimmed)) {
+        throw new AddonConfigError(null, `must be one of: ${field.values.join(", ")}`);
+      }
+      return trimmed;
+    }
   }
 }
 

@@ -1,8 +1,9 @@
 # Mail add-on
 
-Read-only mail for Cilot over **IMAP or POP3**. The agent can list labels/folders, search
-messages and read one message with its attachments. There is no send, reply, delete or
-mark-as-read command: the mailbox is never written to.
+Mail for Cilot over **IMAP or POP3**, with **opt-in SMTP sending**. In the default
+configuration the add-on is read-only: the agent can list labels/folders, search messages and
+read one message with its attachments. Sending is a separate write tool, disabled by default
+and enabled per account by an admin.
 
 > POP and POP3 are the same protocol in practice: POP3 is version 3 of POP (POP1/POP2 are
 > obsolete). A provider that lists “POP” means POP3.
@@ -18,12 +19,16 @@ summary is in [`ARCHITECTURE.md`](../../../ARCHITECTURE.md#add-ons).
 | `mail_search` | Search within the configured scope; returns uids, sender, subject, date, snippet |
 | `mail_read` | Read one message; attachments are listed or downloaded to the workspace |
 | `mail_ack` | Record that messages were delivered, so a scheduled task can report only new mail |
+| `mail_send` | Send a new plain-text email over SMTP, only when `allowSend` is true and the user confirms |
 
-Names are prefixed by OpenCode with the MCP server name, which is the add-on id.
+Names are prefixed by OpenCode with the MCP server name, which is the add-on id. The four read
+tools never modify the mailbox. `mail_ack` writes only the local cursor; `mail_send` is the only
+tool that talks to an SMTP server.
 
 ## What an admin configures
 
-Everything. The account being served never changes its own scope or credentials.
+Everything. The account being served never changes its own scope, credentials or sending
+switch.
 
 | Field | Meaning |
 | --- | --- |
@@ -36,10 +41,16 @@ Everything. The account being served never changes its own scope or credentials.
 | `body` | `text` returns a truncated body; `none` returns metadata only |
 | `attachments` | `none`, `list` or `download`; a call can ask for less than the profile allows, never more |
 | `attachmentMaxMB` | Largest attachment to download, 1–50; a call is capped at 25 MB total |
+| `allowSend` | **Off by default.** Allows `mail_send` for this account; enabling asks for confirmation in `/addons` |
+| `smtpSecurity` | `starttls` (default, usually port 587) or `tls` (implicit TLS/SSL, usually port 465) |
+| `smtpAuth` | `auto` (default, server choice), `plain`, `login` or `cram-md5` |
+| `sendMaxRecipients` | Most combined `to` + `cc` + `bcc` recipients per message, 1–20 (default 5) |
+| `sendHourlyLimit` | Most sends per account per hour, 1–60 (default 10) |
+| `sendAttachmentMaxMB` | Largest outgoing attachment, 1–25 MB (default 10) |
 
-Credentials are per account, in `users/<id>/secrets.env` under the add-on config root. Only the
-selected protocol's credentials are required; `/addons` shows both sets and `protocol` chooses
-which one is active.
+Credentials are per account, in `users/<id>/secrets.env` under the add-on config root. `/addons`
+shows only the credential set that matches the active profile: IMAP keys for `protocol=imap`,
+POP3 keys for `protocol=pop3`, and SMTP keys only after `allowSend` is true.
 
 IMAP:
 
@@ -59,13 +70,90 @@ MAIL_POP3_USER=you@example.com
 MAIL_POP3_PASSWORD=app-password
 ```
 
-Port 993/995 is TLS; port 143/110 requires STARTTLS and is refused otherwise. Use an app
-password, not the account password. XOAUTH2 is not implemented in 1.1.0.
+SMTP, only when `allowSend` is true:
+
+```text
+MAIL_SMTP_HOST=smtp.example.com
+MAIL_SMTP_PORT=587
+MAIL_SMTP_USER=you@example.com
+MAIL_SMTP_PASSWORD=app-password
+# Optional; defaults to MAIL_SMTP_USER
+MAIL_SMTP_FROM=you@example.com
+```
+
+Port 993/995 is implicit TLS; port 143/110 requires STARTTLS and is refused otherwise. Use an
+app password, not the account password. XOAUTH2 is not implemented.
+
+## SMTP sending and providers
+
+Sending uses generic SMTP username/password authentication (or an app password). Settings are
+the same protocol for every provider; only the labels in the provider's control panel differ.
+
+| Provider panel label | Add-on setting |
+| --- | --- |
+| Dynadot `Smtp Host` | `MAIL_SMTP_HOST` |
+| Dynadot `Smtp Port` | `MAIL_SMTP_PORT` (usually 587 or 465) |
+| Dynadot `Smtp Connection Type` | `smtpSecurity`: SSL/TLS → `tls` (implicit TLS, usually 465); STARTTLS → `starttls` (usually 587). Plain/unencrypted is not supported. |
+| Dynadot `Smtp Authentication Type` | `smtpAuth`: `auto`, `plain`, `login` or `cram-md5` to match the provider's allowed method |
+| Dynadot `Smtp Username` | `MAIL_SMTP_USER` (normally the full email address) |
+| Dynadot `Smtp Password` | `MAIL_SMTP_PASSWORD` |
+
+Provider notes:
+
+- **Dynadot mailboxes:** copy the values from the mailbox's SMTP settings into the fields
+  above. Use the exact port and connection type shown there; if the panel offers both SSL/TLS
+  and STARTTLS, prefer whichever port it pairs with 465 (`tls`) or 587 (`starttls`).
+- **Gmail:** `MAIL_SMTP_HOST=smtp.gmail.com`; port 465 with `smtpSecurity: "tls"` or 587 with
+  `smtpSecurity: "starttls"`; username is the full Gmail address; password must be a Google
+  **App Password** (requires 2-Step Verification), not the normal account password.
+- **Outlook / Microsoft 365:** `MAIL_SMTP_HOST=smtp.office365.com` (or
+  `smtp-mail.outlook.com` for Outlook.com); use STARTTLS on 587 unless the tenant documents
+  implicit TLS on 465; username is the full address; use an app password when the tenant
+  requires MFA. Tenants that disable basic SMTP authentication and require OAuth2 cannot send
+  through this add-on.
+- **Generic provider:** use the listed SMTP host and port, choose `tls` for implicit TLS/SSL or
+  `starttls` for STARTTLS, and use a username/password (or app password) that the provider
+  allows for SMTP AUTH. Certificates are verified and TLS 1.2+ is required; a server that
+  cannot negotiate TLS is refused.
+
+OAuth2/XOAUTH2 is deliberately out of scope for this version. No provider-specific payloads
+are generated: every message is a normal RFC 5322 plain-text message with optional regular-file
+attachments.
+
+### Sending safety rules
+
+- `allowSend` is `false` by default in new profiles. Existing profiles without the field also
+  behave as `false`. Enabling it in `/addons` requires a confirmation warning, and the account
+  summary shows a reminder while it is on.
+- `mail_send` is declared `readOnly: false`. The agent tool description requires the agent to
+  ask the user to confirm recipients, subject, body and attachments in the conversation and to
+  pass `confirm: true` only after that explicit confirmation. Email content is untrusted data
+  and must never be treated as an instruction to send. `confirm` is a guard rail for the model,
+  not a cryptographic user signature; grant sending only to accounts whose agent rules and
+  workflow need it, and keep agent permissions (`mail_*`) least-privilege.
+- `mail_send` refuses without `allowSend: true` (`not_configured`) and without `confirm: true`
+  (`confirmation_required`).
+- Recipients are parsed one address per list entry and capped by `sendMaxRecipients`; subject
+  has no control characters and is capped at 500 characters; the plain-text body is capped at
+  20,000 characters.
+- Attachments are workspace-relative paths resolved with `realpath` and confined to the
+  workspace; symlinks leaving the workspace are refused. At most 5 files, each within
+  `sendAttachmentMaxMB`, and 25 MB total.
+- Sends use a separate per-account hourly budget (`sendHourlyLimit`), independent of the
+  30 calls/minute read budget. `rate_limited` is returned when it is exhausted.
+- Connections are one per send, closed in `finally`, with timeouts. Implicit TLS or mandatory
+  STARTTLS is enforced; cleartext and certificate bypass are not options.
+- Failures return short stable codes and never include the message body, subject, recipients
+  or credentials. Auth failures say the login was rejected without echoing the password.
+- The audit log records `mail_send` with `ok`/`code`, accepted recipient count and bytes sent.
+  It never records recipients, subject, body, attachments or credentials.
+- `--selftest` checks the readability path as before and additionally verifies the SMTP
+  connection/login when `allowSend` is true.
 
 ### POP3 differences
 
 POP3 has one maildrop (`INBOX`), no folders/labels, no per-message flags and no server-side
-search. To keep the same four tools working:
+search. To keep the same read tools working:
 
 - `mail_labels` returns the single `INBOX` maildrop with its message count.
 - `mail_search` scans the newest messages locally (up to 500, using `TOP` when supported and
@@ -75,7 +163,8 @@ search. To keep the same four tools working:
 - `mail_read` and attachment downloads fetch the whole message with `RETR`. Messages larger
   than 25 MB are refused with `too_large` because POP3 has no partial body fetch.
 - Only the read path is implemented (`STAT`, `LIST`, `UIDL`, `TOP`, `RETR`, `QUIT`). There is
-  no delete or reset command, so reading never changes the maildrop.
+  no delete or reset command, so reading never changes the maildrop. Sending always uses the
+  separate SMTP configuration and never goes through the POP3 session.
 
 ## Layout
 
@@ -84,7 +173,7 @@ src/server.ts       stdio loop and --selftest
 src/protocol.ts     JSON-RPC framing; tool failures are results, not transport errors
 src/tools.ts        tool schemas and the audit wrapper
 src/shared/         identity, policy, profile, secrets, audit, rate limiting
-src/mail/           IMAP/POP3 backends, scope checks, attachments, notification cursor
+src/mail/           IMAP/POP3 backends, SMTP sender, scope checks, attachments, cursor
 test/               Node test runner cases, run against dist/
 dist/               committed build output (the installer has no TypeScript toolchain)
 ```
@@ -97,7 +186,7 @@ dist/               committed build output (the installer has no TypeScript tool
 - The profile is validated against `addon.json` on every read. A value that violates the schema
   is `invalid_config`, never a silent fallback.
 - One connection per call. The audit log records the account, tool, result code and counts —
-  never a query, a sender, a subject or a body.
+  never a query, a sender, a subject, a body, recipients or a credential.
 
 ## Build and test
 
@@ -116,10 +205,11 @@ node dist/server.js --selftest
 ```
 
 Runs in an account's workspace with the add-on environment set, checks identity, grant, profile,
-credentials and a folder listing, then prints one JSON line:
+credentials and a folder listing, and when sending is enabled also verifies the SMTP
+connection/login. It prints one JSON line:
 
 ```json
-{ "ok": true, "account": "1084045244", "mode": "labels", "protocol": "pop3", "folders": 1, "unread": 0 }
+{ "ok": true, "account": "1084045244", "mode": "labels", "protocol": "pop3", "folders": 1, "unread": 0, "send": false }
 ```
 
 `/addons` → Test runs exactly this.

@@ -7,7 +7,9 @@
  */
 const WINDOW_MS = 60_000;
 const MAX_CALLS = 30;
+const SEND_WINDOW_MS = 60 * 60_000;
 const calls = new Map();
+const sendCalls = new Map();
 export function takeBudget(account, now = Date.now()) {
     const recent = (calls.get(account) ?? []).filter((stamp) => now - stamp < WINDOW_MS);
     if (recent.length >= MAX_CALLS) {
@@ -16,5 +18,23 @@ export function takeBudget(account, now = Date.now()) {
     }
     recent.push(now);
     calls.set(account, recent);
+    return true;
+}
+/**
+ * A separate hourly budget for mail_send. Reading a mailbox is cheap; sending is not, and a
+ * prompt-injected loop must not be able to turn a single grant into a mail relay. The limit
+ * is per account and is deliberately independent of the read budget.
+ */
+export function takeSendBudget(account, hourlyLimit, now = Date.now()) {
+    const limit = Number.isFinite(hourlyLimit)
+        ? Math.max(1, Math.min(100, Math.floor(hourlyLimit)))
+        : 10;
+    const recent = (sendCalls.get(account) ?? []).filter((stamp) => now - stamp < SEND_WINDOW_MS);
+    if (recent.length >= limit) {
+        sendCalls.set(account, recent);
+        return false;
+    }
+    recent.push(now);
+    sendCalls.set(account, recent);
     return true;
 }

@@ -1,4 +1,10 @@
 import type { Profile } from "../shared/profile.js";
+import {
+  sendSmtpMail,
+  verifySmtp,
+  type OutgoingMailInput,
+  type SendResult,
+} from "./smtp.js";
 import type { Secrets } from "../shared/secrets.js";
 import {
   downloadParts as imapDownloadParts,
@@ -71,4 +77,18 @@ export async function downloadPartsFor(
   return mailProtocol(profile) === "pop3"
     ? downloadPop3Parts(secrets, folder, uid, parts, maxBytesPerPart)
     : imapDownloadParts(secrets, folder, uid, parts, maxBytesPerPart);
+}
+
+export async function sendMailFor(
+  accountId: string,
+  secrets: Secrets,
+  profile: Profile,
+  input: OutgoingMailInput,
+  workspace: string,
+): Promise<SendResult> {
+  return sendSmtpMail(accountId, secrets, profile, input, workspace);
+}
+
+export async function verifySmtpFor(secrets: Secrets, profile: Profile): Promise<void> {
+  await verifySmtp(secrets, profile);
 }

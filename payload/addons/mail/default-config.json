@@ -9,5 +9,11 @@
   "sinceDays": 30,
   "body": "text",
   "attachments": "list",
-  "attachmentMaxMB": 10
+  "attachmentMaxMB": 10,
+  "allowSend": false,
+  "smtpSecurity": "starttls",
+  "smtpAuth": "auto",
+  "sendMaxRecipients": 5,
+  "sendHourlyLimit": 10,
+  "sendAttachmentMaxMB": 10
 }

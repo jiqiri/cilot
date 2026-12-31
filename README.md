@@ -90,7 +90,9 @@ plain Facebook post and a formatted WordPress article without a global switch.
 ### Add tools without touching the bot
 
 - **Add-ons** are MCP servers the agent can call, configured from `/addons`. Mail is the first
-  one: search labels or a whole mailbox and read a message with its attachments, read-only.
+  one: search labels or a whole mailbox and read a message with its attachments (IMAP/POP3,
+  read-only), with optional SMTP sending disabled by default and enabled per account by an
+  admin.
 - **The admin configures everything.** Accounts use an add-on; they never set their own scope,
   limits or password. A standard account sees only the add-ons it was granted, can run the
   self-test and can ask an admin for a change.
@@ -295,7 +297,7 @@ and [USAGE.md](./USAGE.md) (Vietnamese).
 ├── payload/
 │   ├── cilot/                  the bot source, built with npm
 │   ├── postiz-agent/           the social-media agent and provider skills
-│   ├── addons/mail/            the read-only IMAP/POP3 mail add-on, built output included
+│   ├── addons/mail/            the IMAP/POP3 read + opt-in SMTP send mail add-on, built output included
 │   └── personas/               starter persona templates
 └── tools/                      installer helpers
 ```

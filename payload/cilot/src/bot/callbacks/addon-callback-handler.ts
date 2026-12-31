@@ -19,7 +19,6 @@ import {
   readProfile,
   removeAccountProfile,
   setProfileField,
-  summarizeProfile,
   type AddonProfile,
 } from "../../app/services/addon-config-service.js";
 import {
@@ -75,10 +74,12 @@ import {
   buildModeConfirmText,
   buildProfileKeyboard,
   buildProfileText,
+  buildSendConfirmText,
   buildSecretEntryKeyboard,
   buildSecretEntryText,
   buildSecretsKeyboard,
   buildSecretsText,
+  summarizeProfileForDisplay,
 } from "../menus/addon-menu.js";
 import { cancelMenu } from "./feedback.js";
 
@@ -274,8 +275,8 @@ async function renderDetail(
     profile = await defaultProfile(addon);
     profileDefault = true;
   }
-  const summary = summarizeProfile(
-    addon.manifest,
+  const summary = summarizeProfileForDisplay(
+    addon,
     profile,
     Object.keys(addon.manifest?.config ?? {}),
   );
@@ -290,6 +291,7 @@ async function renderDetail(
     profileSummary: summary || "—",
     profileDefault,
     credentialsSet,
+    sendingEnabled: addon.id === "mail" && profile.allowSend === true,
     isAdmin,
   });
   await editMenu(
@@ -545,20 +547,23 @@ async function renderDefaultConfirm(
   setStage(deps, { flow: "addons", stage: "default_confirm", messageId, addonId: addon.id });
 }
 
-async function renderModeConfirm(
+async function renderFieldConfirm(
   ctx: Context,
   deps: AddonsDeps,
   messageId: number,
   addon: InstalledAddon,
   accountId: number,
+  key: string,
+  value: string,
+  text: string,
 ): Promise<void> {
   await editMenu(
     ctx,
     messageId,
-    buildModeConfirmText(accountId),
+    text,
     buildConfirmKeyboard(
-      `${ADDONS_SET_CONFIRM}:${addon.id}:${accountId}:mailbox`,
-      `${ADDONS_FIELD}:${addon.id}:${accountId}:mode`,
+      `${ADDONS_SET_CONFIRM}:${addon.id}:${accountId}:${key}:${value}`,
+      `${ADDONS_FIELD}:${addon.id}:${accountId}:${key}`,
     ),
   );
   setStage(deps, {
@@ -567,8 +572,8 @@ async function renderModeConfirm(
     messageId,
     addonId: addon.id,
     accountId,
-    fieldKey: "mode",
-    value: "mailbox",
+    fieldKey: key,
+    value,
   });
 }
 
@@ -850,7 +855,34 @@ export async function handleAddonsCallback(ctx: Context, deps: AddonsDeps): Prom
         const profile = await currentProfile(addon, accountId);
         if (profile.mode !== "mailbox") {
           await ack(ctx);
-          await renderModeConfirm(ctx, deps, messageId, addon, accountId);
+          await renderFieldConfirm(
+            ctx,
+            deps,
+            messageId,
+            addon,
+            accountId,
+            "mode",
+            "mailbox",
+            buildModeConfirmText(accountId),
+          );
+          return true;
+        }
+      }
+
+      if (addon.id === "mail" && key === "allowSend" && raw === "true") {
+        const profile = await currentProfile(addon, accountId);
+        if (profile.allowSend !== true) {
+          await ack(ctx);
+          await renderFieldConfirm(
+            ctx,
+            deps,
+            messageId,
+            addon,
+            accountId,
+            "allowSend",
+            "true",
+            buildSendConfirmText(accountId),
+          );
           return true;
         }
       }
@@ -866,16 +898,19 @@ export async function handleAddonsCallback(ctx: Context, deps: AddonsDeps): Prom
       const addon = await loadAddon(ctx, parts[2] ?? "");
       if (!addon) return true;
       const accountId = Number(parts[3]);
-      const raw = parts.slice(4).join(":");
-      const field = fieldOf(addon, "mode");
+      // Older confirmation buttons carried only `:mailbox`; keep those working.
+      const legacyMode = parts.length === 5 && parts[4] === "mailbox";
+      const key = legacyMode ? "mode" : (parts[4] ?? "");
+      const raw = legacyMode ? "mailbox" : parts.slice(5).join(":");
+      const field = fieldOf(addon, key);
       if (!Number.isInteger(accountId) || !field) {
         await inactive(ctx);
         return true;
       }
       const value = parseFieldInput(field, raw);
-      await setProfileField(addon, accountId, "mode", value);
+      await setProfileField(addon, accountId, key, value);
       await ctx.answerCallbackQuery({ text: t("addons.config.saved") }).catch(() => {});
-      await renderField(ctx, deps, messageId, addon, accountId, "mode");
+      await renderField(ctx, deps, messageId, addon, accountId, key);
       return true;
     }
 
