@@ -300,6 +300,49 @@ a running server. The installer writes `SECRETS_FILE` and `SECRETS_ENV_FILE` to
 `.env`; the server unit loads `secrets.env` with an optional `EnvironmentFile` so the first
 install works before any secret exists.
 
+### Social provider credentials (Postiz and Postflare)
+
+Each social provider is optional and independent. Configure a provider with two values in
+`~/.config/cilot/install.env` (mode `600`, outside the repository), then re-run `./install.sh`:
+
+```bash
+# Postiz
+POSTIZ_MCP_URL=https://postiz.example.com/api/public/v1/mcp
+POSTIZ_MCP_TOKEN=your-bearer-token
+
+# Postflare
+POSTFLARE_MCP_URL=https://postflare.example.com/mcp
+POSTFLARE_MCP_TOKEN=your-bearer-token
+```
+
+Both values for a provider are required; setting only the URL or only the token fails the
+installer with an error. Leave both empty to skip that provider. You can also edit
+`~/.config/cilot/install.env` and re-run `./install.sh`, or pass the variables for a single run
+with `POSTIZ_MCP_URL=... POSTIZ_MCP_TOKEN=... ./install.sh`. The installer saves them back into
+`install.env` on the next successful run.
+
+What `./install.sh` does with those values:
+
+- Writes `~/.local/share/cilot/opencode-postiz.env` and
+  `~/.local/share/cilot/opencode-postflare.env` (mode `600`), loaded by both OpenCode services.
+  For Postiz it also derives `POSTIZ_API_URL` by stripping the trailing `/mcp` from
+  `POSTIZ_MCP_URL`; do not set `POSTIZ_API_URL` by hand.
+- Registers the `postiz` and/or `postflare` MCP servers in both OpenCode configs
+  (`~/.config/cilot/opencode/opencode.jsonc` and the operator's own OpenCode), with the header
+  `Authorization: Bearer {env:POSTIZ_MCP_TOKEN}` / `{env:POSTFLARE_MCP_TOKEN}` so the token
+  stays in the env file rather than in the JSON config.
+- Installs the matching provider skill (`postiz-guidance` or `postflare-guidance`) for the
+  `social-media` agent and removes it when that provider is not configured.
+
+The `/vault` menu can store additional runtime environment secrets (written to `secrets.json`
+and rendered to `secrets.env`, applied by restarting `cilot-server`), but it does not register
+an MCP server. For initial Postiz/Postflare setup use `install.env` plus `./install.sh` as
+above.
+
+The bundled `social-media` agent already allows the `postiz_*` and `postflare_*` namespaces,
+and `mail_*` for the mail add-on. Those rules live in
+`~/.config/cilot/opencode/agents/social-media.md`; enabling an add-on does not edit them.
+
 ## Premium models and provider authentication
 
 Cilot runs exactly **one** OpenCode instance (`cilot-server`) for every Telegram account.
@@ -577,12 +620,17 @@ The contract is in [ADDONS.md](./ADDONS.md); this section is the operational sum
 - **Who configures what.** Accounts may use an add-on, run its self-test and ask an admin for a
   change. Every edit — scope, limits, credentials, grants, enabling — is done by an admin in
   `/addons`. The add-on itself has no admin concept, so it has no privilege logic to get wrong.
-- **Enabling.** Enabling writes the MCP entry and a namespace allow rule into the frontmatter of
-  every agent that declares a `permissions:` list (or the legacy `permission:` map), then
-  restarts the server. In V2 that is `{ action: "<id>_*", resource: "*", effect: allow }`; in
-  V1 it is `"<id>_*": allow`. The confirmation names the agents, so the admin sees the effect
-  without answering a question. Disabling removes both. Standard agents such as `social-media`
-  start from a deny-all rule, so this rule is what makes the namespace callable at all.
+- **Agent permissions (source of truth).** An agent may call an add-on only when its own
+  `permissions:` list (or legacy `permission:` map) allows the namespace. In V2 that is
+  `{ action: "<id>_*", resource: "*", effect: allow }`; in V1 it is `"<id>_*": allow`, added to
+  `~/.config/cilot/opencode/agents/<agent>.md`. The bundled `social-media` agent includes
+  `mail_*`, so it can use the mail add-on once that add-on is enabled.
+- **Enabling.** Enabling in `/addons` writes only the MCP entry and restarts the server; it
+  never rewrites agent files. The confirmation lists agents whose own rules already allow the
+  namespace. Disabling removes the MCP entry and leaves agent permission rules untouched: with
+  no server the tools are simply not found, and a remaining allow rule takes effect again if
+  the add-on is enabled later. To grant an add-on to one agent, edit that agent's file and add
+  the namespace rule; to revoke it, remove the rule.
 - **What an update touches.** `update.sh` replaces code only. Config, credentials and state live
   outside the install root and are never read or written by the updater.
 

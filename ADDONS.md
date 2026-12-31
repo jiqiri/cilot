@@ -34,12 +34,13 @@ process per add-on — is unchanged.
 - **The bot writes `secrets.env` directly.** It writes the file atomically with mode 600; the
   `/vault` store is a different feature and is not in this path. `secretStatus()` exposes
   presence only, never a value.
-- **Enabling is one confirmation, not an agent picker.** The flow writes the `"<id>_*"` allow
-  rule into every agent that declares a `permissions:` list (V2 `{action, resource, effect}`)
-  or legacy `permission:` map, and the confirmation names them. A question
-  with one right answer only invited a wrong one: skipping it left the tools installed but
-  silently denied. There is still no per-agent `ask` switch; `setAgentPermission` accepts it, but
-  the Telegram UI does not offer it.
+- **Agent permissions are the source of truth.** Each agent declares which add-on namespaces it
+  may call in its own `permissions:` list (V2 `{action, resource, effect}`) or legacy
+  `permission:` map, e.g. `{ action: "mail_*", resource: "*", effect: allow }`. Enabling an
+  add-on in `/addons` only registers its MCP server and restarts OpenCode; it never rewrites
+  agent files. The confirmation lists agents whose own rules already allow the namespace, so an
+  admin knows which agent file to edit. Disabling removes the MCP server and leaves agent rules
+  alone: an allow rule is harmless while the server is absent and works again if it returns.
 - **`--check` validates manifests.** `install.sh --check` reports each bundled add-on as ok or
   warning without changing anything, using the same validator the installer runs.
 - **`update.sh` restarts on a file change.** A version bump is not required: any difference in
@@ -520,11 +521,12 @@ per-user `opencode.jsonc`, which the user can edit anyway; it is a UX change, no
 boundary. The security boundary is the profile and the policy check.
 
 The agent permission side still matters: the standard agent (`social-media`) declares a
-deny-all rule, so an add-on tool is **not callable** by a standard account until a
-`{ action: "<id>_*", resource: "*", effect: allow }` rule is added to that agent (the legacy V1
-equivalent is `"<id>_*": allow`). Enabling an add-on in `/addons` does exactly that for every
-agent that declares a `permissions:` list or `permission:` map, and leaves agents without one
-untouched. See §9.
+deny-all rule, so an add-on tool is **not callable** until a
+`{ action: "<id>_*", resource: "*", effect: allow }` rule is added to that agent's own file (the
+legacy V1 equivalent is `"<id>_*": allow`). The agent file is the source of truth; enabling an
+add-on in `/addons` only registers the MCP server and never edits agent permissions. A disabled
+or removed add-on simply has no server, so its tools are not found even if the rule remains. See
+§9.
 
 ---
 
@@ -582,9 +584,11 @@ rejects a line without `=` and rejects keys outside `^[A-Z][A-Z0-9_]*$`.
   that changes the mailbox must be `readOnly: false` and is refused unless the admin set
   `allowWrite: true` in that account's profile. `mail_ack` is not in this category: it writes the
   local cursor only, never the mailbox.
-- Enabling writes `"<id>_*": allow` into the `permission` block of every agent that declares one,
-  in `~/.config/cilot/opencode/agents/<agent>.md`, and the confirmation screen lists them. The UI
-  does not offer a per-agent or per-call confirmation mode.
+- Enabling never edits agent permissions. The operator grants an add-on namespace to a specific
+  agent by adding `{ action: "<id>_*", resource: "*", effect: allow }` to that agent's
+  `permissions:` list (or `"<id>_*": allow` in a legacy `permission:` map) in
+  `~/.config/cilot/opencode/agents/<agent>.md`. The confirmation screen lists agents that
+  already allow the namespace; it does not offer an agent picker or a per-call confirmation.
 
 ---
 
@@ -668,12 +672,14 @@ operator would think the add-on was broken.
 
 ```
 [ Enable ] → confirm: "The agent will be able to read <scope> for accounts with a grant."
-                      "Agents that will be allowed: social-media"
-           → add MCP entry, add "<id>_*" permission to every gated agent, restart cilot-server
+                      "Agents already allowing this add-on in their own permission rules: social-media"
+           → add MCP entry, restart cilot-server
 ```
 
-The confirmation names the scope, the account count and the agents, so enabling a `per-user`
-add-on is never a one-tap accident. It is still one tap: the agent list is reported, not asked.
+The confirmation names the scope, the account count and the agents whose files already allow the
+namespace. Enabling never edits an agent file: to grant the add-on to an agent, add the
+`{ action: "<id>_*", resource: "*", effect: allow }` rule to that agent's `permissions:` list.
+The confirmation is still one tap; it reports the agent list rather than asking.
 
 ---
 
@@ -1067,7 +1073,8 @@ advertise an empty screen.
 - `/addons` for a standard account with `off` gives the empty state, not an error.
 - `/addons` for admin lists disabled add-ons.
 - Granting `use` then revoking `off` deletes `users/<id>/` and calls the restart once.
-- Enabling writes the MCP entry and the permission line; disabling removes both.
+- Enabling writes only the MCP entry; disabling removes it. Neither touches agent files.
+- The enable confirmation lists agents whose own permission rules already allow the namespace.
 - An operator-edited `policy.json` is re-read, not cached.
 - i18n: every `addons.*` key exists in all 13 locales.
 

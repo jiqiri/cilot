@@ -192,7 +192,7 @@ is optional and can be added later, either by editing the file and re-running or
 # Images (Cloudflare Workers AI)
 CF_WORKERS_AI_ACCOUNT=your-account-id
 CF_WORKERS_AI_TOKEN=your-api-token
-# Social publishing (Postiz and/or Postflare)
+# Social publishing (Postiz and/or Postflare) — set both URL and token per provider
 POSTIZ_MCP_URL=https://postiz.example.com/api/public/v1/mcp
 POSTIZ_MCP_TOKEN=your-bearer-token
 POSTFLARE_MCP_URL=https://postflare.example.com/mcp
@@ -201,6 +201,11 @@ POSTFLARE_MCP_TOKEN=your-bearer-token
 OPENCODE_MODEL_PROVIDER=opencode
 OPENCODE_MODEL_ID=deepseek-v4.1-flash-free
 ```
+
+Put those lines in `~/.config/cilot/install.env` (outside the repo, mode `600`), then run
+`./install.sh`; it writes the provider env files and registers the MCP servers. See
+[ARCHITECTURE.md](./ARCHITECTURE.md#social-provider-credentials-postiz-and-postflare) for the
+exact files and headers.
 
 ```bash
 ./install.sh

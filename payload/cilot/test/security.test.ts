@@ -489,7 +489,7 @@ describe("the social workflow is preserved", () => {
 });
 
 describe("add-on permissions in V2 agent files", () => {
-  it("20. adds one V2 rule last and removes it cleanly", async () => {
+  it("20. reads allow rules from agent files and leaves them untouched", async () => {
     const agentsDir = process.env.CILOT_AGENTS_DIR!;
     await fs.mkdir(agentsDir, { recursive: true });
     const source = await fs.readFile(
@@ -500,26 +500,14 @@ describe("add-on permissions in V2 agent files", () => {
     await fs.writeFile(target, source);
 
     const addons = await import("../src/app/services/addon-registry-service.js");
-    expect(await addons.listPermissionAgents()).toContain("social-media");
+    expect(await addons.agentsAllowingAddon("mail")).toContain("social-media");
+    expect(await addons.agentsAllowingAddon("weather")).toEqual([]);
 
-    expect(await addons.setAgentPermission("social-media", "mail", "allow")).toBe(true);
-    let body = await fs.readFile(target, "utf8");
-    const rule = `  - action: "mail_*"\n    resource: "*"\n    effect: allow`;
-    expect(body).toContain(rule);
-    expect(body.indexOf(rule)).toBeGreaterThan(body.indexOf('action: "*"'));
-    expect(body.indexOf(rule)).toBeGreaterThan(body.indexOf("external_directory"));
-    expect(body.split(rule).length - 1).toBe(1);
-
-    // A second enable is idempotent.
-    expect(await addons.setAgentPermission("social-media", "mail", "allow")).toBe(true);
-    body = await fs.readFile(target, "utf8");
-    expect(body.split(rule).length - 1).toBe(1);
-
-    expect(await addons.setAgentPermission("social-media", "mail", null)).toBe(true);
-    body = await fs.readFile(target, "utf8");
-    expect(body).not.toContain('action: "mail_*"');
-    expect(body).toBe(source);
-    expect(await addons.setAgentPermission("social-media", "mail", null)).toBe(false);
+    // The agent file is the source of truth: removing the namespace rule revokes access.
+    const rule = '  - action: "mail_*"\n    resource: "*"\n    effect: allow\n\n';
+    expect(source).toContain(rule);
+    await fs.writeFile(target, source.replace(rule, ""));
+    expect(await addons.agentsAllowingAddon("mail")).toEqual([]);
   });
 });
 

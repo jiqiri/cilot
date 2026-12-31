@@ -159,20 +159,23 @@ function entryFor(addon: InstalledAddon): JsonRecord {
   };
 }
 
-export async function enableAddon(addon: InstalledAddon, agents: string[]): Promise<void> {
+/**
+ * Enabling only registers the MCP server. Agent permissions are owned by the agent files
+ * themselves (`agents/<name>.md`), so enabling or disabling an add-on never rewrites them.
+ * If an add-on is disabled or removed its tools are simply unavailable; an allow rule left in
+ * an agent is harmless and starts working again when the server returns.
+ */
+export async function enableAddon(addon: InstalledAddon): Promise<void> {
   const document = await readOpencodeConfig();
   const servers = serversOf(document);
   servers[addon.id] = entryFor(addon);
   await writeOpencodeConfig(document);
 
-  for (const agent of agents) {
-    await setAgentPermission(agent, addon.id, "allow");
-  }
-
   await restartServer();
-  logger.info(`[Addons] Enabled ${addon.id} for ${agents.join(", ") || "no agent"}`);
+  logger.info(`[Addons] Enabled ${addon.id}`);
 }
 
+/** Removing the MCP server leaves agent permission rules untouched (agent is the source of truth). */
 export async function disableAddon(addon: InstalledAddon): Promise<void> {
   const document = await readOpencodeConfig();
   const servers = serversOf(document);
@@ -181,15 +184,11 @@ export async function disableAddon(addon: InstalledAddon): Promise<void> {
     await writeOpencodeConfig(document);
   }
 
-  for (const agent of await listAgentNames()) {
-    await setAgentPermission(agent, addon.id, null);
-  }
-
   await restartServer();
   logger.info(`[Addons] Disabled ${addon.id}`);
 }
 
-export async function listAgentNames(): Promise<string[]> {
+async function listAgentNames(): Promise<string[]> {
   try {
     return (await fs.readdir(config.addons.agentsDir))
       .filter((name) => name.endsWith(".md"))
@@ -199,138 +198,50 @@ export async function listAgentNames(): Promise<string[]> {
   }
 }
 
-/**
- * The agents that actually gate tools, i.e. the ones with a `permission:` (V1 map) or
- * `permissions:` (V2 rule list) block.
- *
- * Enabling an add-on widens every one of them, because a per-agent question is a step an
- * admin can answer wrongly and then see tools silently fail. An agent without a permission
- * block already accepts whatever OpenCode exposes, so there is nothing to edit.
- */
-export async function listPermissionAgents(): Promise<string[]> {
-  const agents = await listAgentNames();
-  const gated: string[] = [];
-  for (const agent of agents) {
-    try {
-      const raw = await fs.readFile(path.join(config.addons.agentsDir, `${agent}.md`), "utf8");
-      if (/^(?:permission|permissions):\s*$/m.test(raw)) gated.push(agent);
-    } catch {
-      // An unreadable agent cannot be edited; leave it out rather than fail the flow.
-    }
-  }
-  return gated;
-}
-
-function agentFile(agent: string): string {
-  if (!/^[a-z0-9][a-z0-9_-]*$/i.test(agent)) {
-    throw new AddonRegistryError(`Invalid agent name: ${agent}`);
-  }
-  return path.join(config.addons.agentsDir, `${agent}.md`);
-}
-
-function permissionInsertIndex(lines: string[], keyLine: number): number {
-  let insertAt = keyLine + 1;
-  while (insertAt < lines.length) {
-    const line = lines[insertAt] ?? "";
-    if (line.startsWith("---") || (line.length > 0 && !line.startsWith(" ") && !line.startsWith("#"))) {
-      break;
-    }
-    insertAt += 1;
-  }
-  return insertAt;
-}
-
-/**
- * Find the first line of the rule/list item for an add-on in a V2 `permissions:` array,
- * and the exclusive end of that item (its `resource:`/`effect:` continuation lines).
- */
-function findRuleItem(lines: string[], addonId: string): { start: number; end: number } | null {
+function agentAllowsNamespace(frontmatter: string, addonId: string): boolean {
   const escapedId = addonId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const actionLine = new RegExp(
-    `^(\\s*-\\s+action:\\s*["']?${escapedId}_\\*["']?\\s*)$`,
-  );
-  const start = lines.findIndex((line) => actionLine.test(line));
-  if (start < 0) return null;
-  const indent = (lines[start] ?? "").match(/^(\s*)/)?.[1]?.length ?? 0;
-  let end = start + 1;
-  while (end < lines.length) {
-    const line = lines[end] ?? "";
-    if (line.trim() === "") break;
-    const leading = line.match(/^(\s*)/)?.[1]?.length ?? 0;
-    if (leading <= indent || line.startsWith("---")) break;
-    end += 1;
-  }
-  return { start, end };
-}
+  const lines = frontmatter.split(/\r?\n/);
+  const v1 = new RegExp(`^\\s*["']?${escapedId}_\\*["']?\\s*:\\s*allow\\b`);
+  if (lines.some((line) => v1.test(line))) return true;
 
-/**
- * Add, replace or remove one permission rule in an agent's YAML frontmatter.
- *
- * V2 agents declare an ordered `permissions:` list of `{action, resource, effect}` rules;
- * older agents may still use the V1 `permission:` map. Either way, OpenCode evaluates rules
- * in order with the last match winning, so an allow for `"<id>_*"` after the agent's
- * deny-all is what makes the namespace callable. Deleting the rule restores the deny.
- */
-export async function setAgentPermission(
-  agent: string,
-  addonId: string,
-  effect: "allow" | "ask" | null,
-): Promise<boolean> {
-  const file = agentFile(agent);
-  let raw: string;
-  try {
-    raw = await fs.readFile(file, "utf8");
-  } catch (error) {
-    logger.warn(`[Addons] Could not read agent ${agent}: ${(error as Error).message}`);
-    return false;
-  }
-
-  const lines = raw.split("\n");
-  const v2KeyIndex = lines.findIndex((line) => /^permissions:\s*$/.test(line));
-  const v1KeyIndex = lines.findIndex((line) => /^permission:\s*$/.test(line));
-  if (v2KeyIndex < 0 && v1KeyIndex < 0) {
-    logger.warn(`[Addons] Agent ${agent} has no permission block; not updating ${addonId}`);
-    return false;
-  }
-
-  if (v2KeyIndex >= 0 && v1KeyIndex < 0) {
-    const item = findRuleItem(lines, addonId);
-    if (effect === null && !item) return false;
-    const ruleLines =
-      effect === null
-        ? []
-        : [
-            `  - action: "${addonId}_*"`,
-            `    resource: "*"`,
-            `    effect: ${effect}`,
-          ];
-    if (item) {
-      lines.splice(item.start, item.end - item.start, ...ruleLines);
-    } else if (effect !== null) {
-      const insertAt = permissionInsertIndex(lines, v2KeyIndex);
-      lines.splice(insertAt, 0, ...ruleLines);
-    }
-  } else {
-    const keyLine = new RegExp(`^\\s*"${addonId}_\\*":\\s*(allow|ask|deny)\\s*$`);
-    const existing = lines.findIndex((line) => keyLine.test(line));
-    if (effect === null) {
-      if (existing < 0) return false;
-      lines.splice(existing, 1);
-    } else {
-      const newLine = `  "${addonId}_*": ${effect}`;
-      if (existing >= 0) {
-        lines[existing] = newLine;
-      } else {
-        const insertAt = permissionInsertIndex(lines, v1KeyIndex);
-        lines.splice(insertAt, 0, newLine);
+  const action = new RegExp(`^(\\s*)-\\s+action:\\s*["']?${escapedId}_\\*["']?\\s*$`);
+  for (let index = 0; index < lines.length; index += 1) {
+    const match = lines[index]?.match(action);
+    if (!match) continue;
+    const indent = match[1]?.length ?? 0;
+    let allowed = false;
+    for (let next = index + 1; next < lines.length; next += 1) {
+      const line = lines[next] ?? "";
+      if (!line.trim()) continue;
+      const leading = line.match(/^(\s*)/)?.[1]?.length ?? 0;
+      if (leading <= indent || line.trimStart().startsWith("- ")) break;
+      if (/^\s*effect:\s*allow\b/.test(line)) {
+        allowed = true;
+        break;
       }
     }
+    if (allowed) return true;
   }
+  return false;
+}
 
-  const temporary = `${file}.${process.pid}.tmp`;
-  await fs.writeFile(temporary, lines.join("\n"), { mode: 0o644 });
-  await fs.rename(temporary, file);
-  return true;
+/**
+ * Agent files whose own permission rules already allow the add-on namespace (`<id>_*`).
+ * This is informational for `/addons` — the agent file is the source of truth and the bot
+ * never edits it when enabling or disabling the add-on.
+ */
+export async function agentsAllowingAddon(addonId: string): Promise<string[]> {
+  const allowed: string[] = [];
+  for (const agent of await listAgentNames()) {
+    try {
+      const raw = await fs.readFile(path.join(config.addons.agentsDir, `${agent}.md`), "utf8");
+      const frontmatter = raw.match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1] ?? "";
+      if (agentAllowsNamespace(frontmatter, addonId)) allowed.push(agent);
+    } catch {
+      // An unreadable or absent agent cannot allow anything; omit it.
+    }
+  }
+  return allowed.sort();
 }
 
 export async function restartServer(): Promise<void> {

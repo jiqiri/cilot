@@ -448,9 +448,9 @@ export function buildSecretsKeyboard(
 /**
  * One confirmation, no agent question.
  *
- * Enabling widens every gated agent, so the screen says which ones instead of asking. The
- * admin still decides to enable; they cannot half-answer it and end up with tools that are
- * installed but silently denied.
+ * Agent permissions live in the agent files and are the source of truth. Enabling only
+ * registers the MCP server; the screen lists agents whose own rules already allow the
+ * namespace so the admin knows where to edit permissions if an agent still cannot call it.
  */
 export function buildEnableConfirmText(
   addon: InstalledAddon,

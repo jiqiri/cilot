@@ -1618,17 +1618,17 @@ NODE
 
 # Register the add-ons named by --enable-addon.
 #
-# This mirrors what `/addons` does: one MCP entry, the `"<id>_*"` permission in the standard
-# agents, and a `use` grant for the admin whose Telegram id is configured. It is a
-# convenience for a scripted install, not the normal path.
+# This mirrors what `/addons` does: one MCP entry and a `use` grant for the admin whose
+# Telegram id is configured. Agent permissions are the source of truth and live in
+# `agents/<name>.md`; registering an add-on never edits them. It is a convenience for a
+# scripted install, not the normal path.
 register_enabled_addons() {
   [[ ${#ENABLE_ADDONS[@]} -gt 0 ]] || return 0
 
-  local id admin_id state_root config_file agents_dir user_root node_bin
+  local id admin_id state_root config_file user_root node_bin
   state_root="${XDG_STATE_HOME:-$HOME/.local/state}/cilot/addons"
   config_file="$CILOT_CONFIG_DIR/opencode/opencode.jsonc"
   [[ -f "$config_file" ]] || config_file="$CILOT_CONFIG_DIR/opencode/opencode.json"
-  agents_dir="$CILOT_CONFIG_DIR/opencode/agents"
   user_root="${CILOT_USER_ROOT:-$HOME/.local/share/tg-workspaces/users}"
   node_bin="$(command -v node)"
   admin_id="$(printf '%s' "${TELEGRAM_ADMIN_USER_IDS:-}" | cut -d, -f1 | tr -d ' ')"
@@ -1646,7 +1646,7 @@ register_enabled_addons() {
     fi
 
     if node - "$id" "$root" "$CILOT_CONFIG_DIR/addons/$id" "$state_root/$id" \
-      "$config_file" "$agents_dir" "$user_root" "$node_bin" "$admin_id" <<'NODE'
+      "$config_file" "$user_root" "$node_bin" "$admin_id" <<'NODE'
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -1656,7 +1656,6 @@ const [
   configRoot,
   stateRoot,
   configFile,
-  agentsDir,
   userRoot,
   nodeBin,
   adminId,
@@ -1715,55 +1714,6 @@ if (manifest.scope === "per-user" && /^\d+$/.test(adminId)) {
   }
 }
 
-let agentFiles = [];
-try {
-  agentFiles = fs.readdirSync(agentsDir).filter((name) => name.endsWith(".md"));
-} catch {
-  agentFiles = [];
-}
-for (const name of agentFiles) {
-  const file = path.join(agentsDir, name);
-  const lines = fs.readFileSync(file, "utf8").split("\n");
-  const key = `"${id}_*": allow`;
-  if (lines.some((line) => line.trim() === key)) continue;
-
-  // V2 agents use an ordered `permissions:` array of {action, resource, effect}.
-  const v2Start = lines.findIndex((line) => /^permissions:\s*$/.test(line));
-  if (v2Start >= 0) {
-    if (lines.some((line) => line.trim() === `- action: "${id}_*"`)) continue;
-    let insertAt = v2Start + 1;
-    while (insertAt < lines.length) {
-      const line = lines[insertAt];
-      if (line.startsWith("---") || (line.length > 0 && !line.startsWith(" ") && !line.startsWith("#"))) {
-        break;
-      }
-      insertAt += 1;
-    }
-    lines.splice(
-      insertAt,
-      0,
-      `  - action: "${id}_*"`,
-      `    resource: "*"`,
-      `    effect: allow`,
-    );
-    fs.writeFileSync(file, lines.join("\n"));
-    continue;
-  }
-
-  // V1 agents use a `permission:` map with last match winning.
-  const start = lines.findIndex((line) => /^permission:\s*$/.test(line));
-  if (start < 0) continue;
-  let insertAt = start + 1;
-  while (insertAt < lines.length) {
-    const line = lines[insertAt];
-    if (line.startsWith("---") || (line.length > 0 && !line.startsWith(" ") && !line.startsWith("#"))) {
-      break;
-    }
-    insertAt += 1;
-  }
-  lines.splice(insertAt, 0, `  ${key}`);
-  fs.writeFileSync(file, lines.join("\n"));
-}
 NODE
     then
       log "Add-on enabled at install: $id"

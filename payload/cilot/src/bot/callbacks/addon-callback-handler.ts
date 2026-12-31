@@ -28,10 +28,10 @@ import {
   type InstalledAddon,
 } from "../../app/services/addon-manifest-service.js";
 import {
+  agentsAllowingAddon,
   disableAddon,
   enabledAddonIds,
   enableAddon,
-  listPermissionAgents,
   restartServer,
 } from "../../app/services/addon-registry-service.js";
 import {
@@ -143,7 +143,6 @@ interface AddonsMetadata {
   accountId?: number;
   fieldKey?: string;
   secretKey?: string;
-  agents?: string[];
   value?: string;
 }
 
@@ -170,12 +169,6 @@ export function parseAddonsMetadata(state: unknown): AddonsMetadata | null {
   }
   if (typeof metadata.fieldKey === "string") parsed.fieldKey = metadata.fieldKey;
   if (typeof metadata.secretKey === "string") parsed.secretKey = metadata.secretKey;
-  if (
-    Array.isArray(metadata.agents) &&
-    metadata.agents.every((entry): entry is string => typeof entry === "string")
-  ) {
-    parsed.agents = metadata.agents;
-  }
   if (typeof metadata.value === "string") parsed.value = metadata.value;
   return parsed;
 }
@@ -515,7 +508,6 @@ async function renderEnableConfirm(
     stage: "enable_confirm",
     messageId,
     addonId: addon.id,
-    agents,
   });
 }
 
@@ -998,14 +990,14 @@ export async function handleAddonsCallback(ctx: Context, deps: AddonsDeps): Prom
         return true;
       }
       await ack(ctx);
-      // Every gated agent is widened. Asking which one is a question with a wrong answer
-      // that only shows up later as a tool the agent cannot call.
+      // Permissions live in each agent's own permission block. The confirmation shows which
+      // agents already allow this namespace, so the admin can point them at the right file.
       await renderEnableConfirm(
         ctx,
         deps,
         messageId,
         addon,
-        await listPermissionAgents(),
+        await agentsAllowingAddon(addon.id),
       );
       return true;
     }
@@ -1013,7 +1005,6 @@ export async function handleAddonsCallback(ctx: Context, deps: AddonsDeps): Prom
     if (verb === "enableconfirm") {
       const addon = await loadAddon(ctx, parts[2] ?? "");
       if (!addon) return true;
-      const agents = metadata.agents ?? [];
       if (addon.error || !addon.manifest) {
         await ctx
           .answerCallbackQuery({ text: addon.error ?? t("addons.unhealthy"), show_alert: true })
@@ -1026,7 +1017,7 @@ export async function handleAddonsCallback(ctx: Context, deps: AddonsDeps): Prom
         await setGrant(addon.id, userId, "use");
         await ensureAccountProfile(addon, userId);
       }
-      await enableAddon(addon, agents);
+      await enableAddon(addon);
       await ctx
         .answerCallbackQuery({ text: t("addons.enable.done", { name: addon.manifest.name }) })
         .catch(() => {});

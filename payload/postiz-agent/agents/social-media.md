@@ -19,6 +19,14 @@ permissions:
     resource: "*"
     effect: allow
 
+  # Add-on MCP servers are named after the add-on id; their tools inherit that prefix.
+  # Permissions are intentionally declared here, not in the add-on: enabling an add-on only
+  # registers its MCP server. When an add-on is disabled or absent the tools are simply not
+  # found. Add one namespace rule to an agent when it should be allowed the add-on.
+  - action: "mail_*"
+    resource: "*"
+    effect: allow
+
   # Local provider adapters and image generation come from the bot's `telegram` MCP server.
   # V2 has no tools/ directory; those tools are served over MCP instead.
   - action: "telegram_image_generate"
