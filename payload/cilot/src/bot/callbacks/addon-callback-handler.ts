@@ -487,14 +487,18 @@ async function renderEnableConfirm(
   deps: AddonsDeps,
   messageId: number,
   addon: InstalledAddon,
+  userId: number,
   agents: string[],
 ): Promise<void> {
   let accounts = 0;
   if (addon.manifest?.scope === "per-user") {
     const policy = await readAddonPolicy(addon.id);
-    accounts = (await configuredAccountIds(addon.id)).filter(
-      (id) => grantOf(policy, id) === "use",
-    ).length;
+    const granted = new Set(
+      (await configuredAccountIds(addon.id)).filter((id) => grantOf(policy, id) === "use"),
+    );
+    // Confirming also grants the enabling admin `use`, so count them even on first enable.
+    granted.add(userId);
+    accounts = granted.size;
   }
 
   await editMenu(
@@ -997,6 +1001,7 @@ export async function handleAddonsCallback(ctx: Context, deps: AddonsDeps): Prom
         deps,
         messageId,
         addon,
+        userId,
         await agentsAllowingAddon(addon.id),
       );
       return true;

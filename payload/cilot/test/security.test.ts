@@ -511,6 +511,56 @@ describe("add-on permissions in V2 agent files", () => {
   });
 });
 
+describe("add-on conditional secrets", () => {
+  it("21. lists only secrets that apply to the active profile", async () => {
+    const root = path.join(sandbox, "addon-mail-root");
+    const configRoot = path.join(sandbox, "addon-mail-config");
+    const accountId = 630868685;
+    const accountDir = path.join(configRoot, "users", String(accountId));
+    await fs.mkdir(root, { recursive: true });
+    await fs.mkdir(accountDir, { recursive: true });
+    await fs.writeFile(path.join(root, "default-config.json"), '{"protocol":"imap"}');
+    const addon = {
+      id: "mail",
+      root,
+      configRoot,
+      stateRoot: path.join(sandbox, "addon-mail-state"),
+      manifest: {
+        id: "mail",
+        name: "Mail",
+        version: "1.0.0",
+        entry: "dist/server.js",
+        scope: "per-user",
+        tools: [],
+        config: {
+          protocol: {
+            type: "enum",
+            values: ["imap", "pop3"],
+            default: "imap",
+          },
+        },
+        secrets: [
+          { key: "MAIL_IMAP_HOST", required: true, when: { field: "protocol", equals: "imap" } },
+          { key: "MAIL_POP3_HOST", required: true, when: { field: "protocol", equals: "pop3" } },
+        ],
+      },
+    } as unknown as Parameters<
+      typeof import("../src/app/services/addon-secret-service.js").secretStatus
+    >[0];
+
+    await fs.writeFile(path.join(accountDir, "config.json"), '{"protocol":"imap"}');
+    await fs.writeFile(path.join(accountDir, "secrets.env"), "MAIL_POP3_HOST=pop.example.com\n");
+    const { secretStatus } = await import("../src/app/services/addon-secret-service.js");
+    let status = await secretStatus(addon, accountId);
+    expect(status.map((entry) => entry.key)).toEqual(["MAIL_IMAP_HOST"]);
+
+    await fs.writeFile(path.join(accountDir, "config.json"), '{"protocol":"pop3"}');
+    status = await secretStatus(addon, accountId);
+    expect(status.map((entry) => entry.key)).toEqual(["MAIL_POP3_HOST"]);
+    expect(status[0]?.set).toBe(true);
+  });
+});
+
 // ---------------------------------------------------------------- 19: regression
 
 describe("existing behaviour is preserved", () => {

@@ -159,13 +159,15 @@ export async function secretStatus(
     readSecrets(addon, accountId).catch((): SecretsDocument => ({})),
     resolveSecretProfile(addon, accountId, profile),
   ]);
-  return (addon.manifest?.secrets ?? []).map((entry) => ({
-    key: entry.key,
-    label: entry.label ?? entry.key,
-    required: entry.required !== false && secretApplies(entry, resolved),
-    secret: entry.secret !== false,
-    set: Boolean(values[entry.key]),
-  }));
+  return (addon.manifest?.secrets ?? [])
+    .filter((entry) => secretApplies(entry, resolved))
+    .map((entry) => ({
+      key: entry.key,
+      label: entry.label ?? entry.key,
+      required: entry.required !== false,
+      secret: entry.secret !== false,
+      set: Boolean(values[entry.key]),
+    }));
 }
 
 export async function allRequiredSecretsSet(
