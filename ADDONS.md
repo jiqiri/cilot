@@ -344,18 +344,18 @@ configuration forms **from the schema**, so adding an add-on does not require bo
       "type": "enum",
       "values": ["imap", "pop3"],
       "default": "imap",
-      "label": "Mail protocol"
+      "label": "Protocol"
     },
     "mode": {
       "type": "enum",
       "values": ["labels", "mailbox"],
       "default": "labels",
-      "label": "What the agent may read"
+      "label": "Read scope"
     },
     "labels": {
       "type": "string[]",
       "default": [],
-      "label": "Labels (mode: labels)"
+      "label": "Labels"
     },
     "folders": {
       "type": "string[]",
@@ -374,13 +374,13 @@ configuration forms **from the schema**, so adding an add-on does not require bo
       "default": 30,
       "min": 1,
       "max": 365,
-      "label": "How far back to search"
+      "label": "Lookback (days)"
     },
     "body": {
       "type": "enum",
       "values": ["none", "text"],
       "default": "text",
-      "label": "Return body text"
+      "label": "Body text"
     },
     "attachments": {
       "type": "enum",
@@ -393,7 +393,7 @@ configuration forms **from the schema**, so adding an add-on does not require bo
       "default": 10,
       "min": 1,
       "max": 50,
-      "label": "Largest attachment to download"
+      "label": "Max attachment (MB)"
     }
   },
   "capabilities": {

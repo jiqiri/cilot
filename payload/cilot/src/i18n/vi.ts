@@ -854,6 +854,7 @@ export const vi: I18nDictionary = {
   "addons.accounts.line": "{id} — {grant}",
   "addons.accounts.hint": "Chạm vào một tài khoản để mở hồ sơ và thông tin đăng nhập.",
   "addons.profile.title": "Hồ sơ — {name}",
+  "addons.profile.default": "mặc định",
   "addons.profile.credentials": "Thông tin đăng nhập: {state}",
   "addons.profile.ask_admin": "Báo admin đổi giúp",
   "addons.profile.read_only": "Admin quản lý hồ sơ này. Bạn chỉ dùng được tiện ích, không sửa được cấu hình.",

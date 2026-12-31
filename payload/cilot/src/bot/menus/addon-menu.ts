@@ -108,6 +108,7 @@ export function buildDetailText(options: {
   total: number;
   policyDefault: string;
   profileSummary: string;
+  profileDefault?: boolean;
   credentialsSet: boolean;
   isAdmin: boolean;
 }): string {
@@ -139,7 +140,10 @@ export function buildDetailText(options: {
 
   if (options.isAdmin) {
     lines.push("");
-    lines.push(`${t("addons.menu.profile")}: ${options.profileSummary}`);
+    const profileHeading = options.profileDefault
+      ? `${t("addons.menu.profile")} (${t("addons.profile.default")})`
+      : t("addons.menu.profile");
+    lines.push(`${profileHeading}: ${options.profileSummary}`);
   } else {
     lines.push("");
     lines.push(options.profileSummary);

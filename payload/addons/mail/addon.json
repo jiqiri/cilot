@@ -117,7 +117,7 @@
         "pop3"
       ],
       "default": "imap",
-      "label": "Mail protocol"
+      "label": "Protocol"
     },
     "mode": {
       "type": "enum",
@@ -126,12 +126,12 @@
         "mailbox"
       ],
       "default": "labels",
-      "label": "What the agent may read"
+      "label": "Read scope"
     },
     "labels": {
       "type": "string[]",
       "default": [],
-      "label": "Labels (mode: labels)"
+      "label": "Labels"
     },
     "folders": {
       "type": "string[]",
@@ -152,7 +152,7 @@
       "default": 30,
       "min": 1,
       "max": 365,
-      "label": "How far back to search"
+      "label": "Lookback (days)"
     },
     "body": {
       "type": "enum",
@@ -161,7 +161,7 @@
         "text"
       ],
       "default": "text",
-      "label": "Return body text"
+      "label": "Body text"
     },
     "attachments": {
       "type": "enum",
@@ -178,7 +178,7 @@
       "default": 10,
       "min": 1,
       "max": 50,
-      "label": "Largest attachment to download"
+      "label": "Max attachment (MB)"
     }
   },
   "capabilities": {

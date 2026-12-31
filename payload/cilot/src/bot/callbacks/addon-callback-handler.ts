@@ -271,9 +271,16 @@ async function renderDetail(
     policyDefault = policy.default;
   }
 
-  const profile = await readProfile(addon, userId)
-    .then((result) => result.profile)
-    .catch(async () => defaultProfile(addon));
+  let profile;
+  let profileDefault = false;
+  try {
+    const stored = await readProfile(addon, userId);
+    profile = stored.profile;
+    profileDefault = !stored.exists;
+  } catch {
+    profile = await defaultProfile(addon);
+    profileDefault = true;
+  }
   const summary = summarizeProfile(
     addon.manifest,
     profile,
@@ -288,6 +295,7 @@ async function renderDetail(
     total,
     policyDefault,
     profileSummary: summary || "—",
+    profileDefault,
     credentialsSet,
     isAdmin,
   });

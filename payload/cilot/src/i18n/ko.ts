@@ -855,6 +855,7 @@ export const ko: I18nDictionary = {
   "addons.accounts.line": "{id} — {grant}",
   "addons.accounts.hint": "Tap an account to open its profile and credentials.",
   "addons.profile.title": "Profile — {name}",
+  "addons.profile.default": "기본값",
   "addons.profile.credentials": "Credentials: {state}",
   "addons.profile.ask_admin": "Ask an admin for a change",
   "addons.profile.read_only": "An admin owns this profile. You can use the add-on but cannot change its settings.",

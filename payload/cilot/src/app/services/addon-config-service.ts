@@ -262,11 +262,12 @@ export function summarizeProfile(
     if (!field) continue;
     const value = profile[key];
     if (Array.isArray(value)) {
-      parts.push(value.length > 0 ? value.join(", ") : "none");
+      const shown = value.length > 0 ? value.join(", ") : "none";
+      parts.push(`${field.label ?? key}: ${shown}`);
     } else if (value === undefined) {
-      parts.push("not set");
+      parts.push(`${field.label ?? key}: not set`);
     } else {
-      parts.push(String(value));
+      parts.push(`${field.label ?? key}: ${String(value)}`);
     }
   }
   return parts.join(" · ");
