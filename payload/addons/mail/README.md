@@ -19,7 +19,7 @@ summary is in [`ARCHITECTURE.md`](../../../ARCHITECTURE.md#add-ons).
 | `mail_search` | Search within the configured scope; returns uids, sender, subject, date, snippet |
 | `mail_read` | Read one message; attachments are listed or downloaded to the workspace |
 | `mail_ack` | Record that messages were delivered, so a scheduled task can report only new mail |
-| `mail_send` | Send a new plain-text email over SMTP, only when `allowSend` is true and the user confirms |
+| `mail_send` | Send a new plain-text email over SMTP, only when `allowSend` is true and the user confirms; accepts raw addresses or `contact:<name or alias>` |
 
 Names are prefixed by OpenCode with the MCP server name, which is the add-on id. The four read
 tools never modify the mailbox. `mail_ack` writes only the local cursor; `mail_send` is the only
@@ -84,6 +84,31 @@ MAIL_SMTP_FROM=you@example.com
 Port 993/995 is implicit TLS; port 143/110 requires STARTTLS and is refused otherwise. Use an
 app password, not the account password. XOAUTH2 is not implemented.
 
+## Contacts book
+
+Admins can keep a private contacts book per account in `/addons → Mail → Accounts → <account> →
+Contacts` (or from **My profile**). Entry format is a name, optional comma-separated aliases,
+and one email address, for example `Anh T | anh T, Anh | anh@example.com`.
+
+- Storage is `~/.config/cilot/addons/mail/users/<accountId>/contacts.json`, mode `0600`, in a
+  `0700` directory, written atomically:
+  `{ "version": 1, "contacts": [{ "name": "Anh T", "aliases": ["anh T"], "email": "..." }] }`.
+- The agent receives **only names and aliases**, never the email address. A recipient entry of
+  the form `contact:<name or alias>` in `mail_send` `to`, `cc` or `bcc` is resolved inside the
+  add-on before SMTP validation. Raw email addresses keep working unchanged.
+- Matching is exact after normalization (trim, Unicode NFC, case-insensitive) against the name
+  and aliases; there is no fuzzy matching. If several contacts match, `mail_send` fails with
+  `contact_ambiguous` and lists only the matching contact names, telling the agent to ask the
+  user which one they mean. If none matches, it fails with `contact_not_found`.
+- `mail_send` results, errors, stderr logs and the audit log never contain a resolved contact
+  email address; accepted/rejected contact entries are replaced by the contact label/name.
+  The agent description and MCP server instructions explain the `contact:` syntax and the
+  disambiguation rule. The contacts file is outside the agent workspace and is not readable by
+  the `social-media` agent (no shell/external directory access).
+- Contact management is admin-only in `/addons`; `readContacts`/`writeContacts` are used only by
+  the bot's admin callbacks. Removing an account grant deletes the account's contacts with its
+  profile. Contacts are not stored in the repo, workspace, `secrets.env`, or state directory.
+
 ## SMTP sending and providers
 
 Sending uses generic SMTP username/password authentication (or an app password). Settings are
@@ -146,7 +171,8 @@ attachments.
 - Failures return short stable codes and never include the message body, subject, recipients
   or credentials. Auth failures say the login was rejected without echoing the password.
 - The audit log records `mail_send` with `ok`/`code`, accepted recipient count and bytes sent.
-  It never records recipients, subject, body, attachments or credentials.
+  It never records recipients, contact email addresses, subject, body, attachments or
+  credentials. Contact sends replace resolved addresses with contact names in tool results.
 - `--selftest` checks the readability path as before and additionally verifies the SMTP
   connection/login when `allowSend` is true.
 
@@ -172,8 +198,8 @@ search. To keep the same read tools working:
 src/server.ts       stdio loop and --selftest
 src/protocol.ts     JSON-RPC framing; tool failures are results, not transport errors
 src/tools.ts        tool schemas and the audit wrapper
-src/shared/         identity, policy, profile, secrets, audit, rate limiting
-src/mail/           IMAP/POP3 backends, SMTP sender, scope checks, attachments, cursor
+src/shared/         identity, policy, profile, secrets, contacts storage, audit, rate limiting
+src/mail/           IMAP/POP3 backends, SMTP sender, scope checks, attachments, cursor, contact resolution
 test/               Node test runner cases, run against dist/
 dist/               committed build output (the installer has no TypeScript toolchain)
 ```

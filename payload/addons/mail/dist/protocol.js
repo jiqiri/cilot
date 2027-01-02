@@ -29,7 +29,7 @@ function toContent(result) {
     }
     return content;
 }
-export function createProtocol(tools, io) {
+export function createProtocol(tools, io, instructions) {
     const byName = new Map(tools.map((tool) => [tool.name, tool]));
     const inFlight = new Map();
     const reply = (id, result) => {
@@ -98,6 +98,7 @@ export function createProtocol(tools, io) {
                     protocolVersion: typeof requested === "string" ? requested : PROTOCOL_VERSION,
                     capabilities: { tools: { listChanged: false } },
                     serverInfo: { name: "cilot-addon-mail", version: "1.0.0" },
+                    ...(instructions ? { instructions } : {}),
                 });
                 return;
             }

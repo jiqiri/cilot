@@ -32,6 +32,13 @@ process per add-on — is unchanged.
   existing profiles. Only when an admin enables it (with a confirmation warning in `/addons`)
   does `mail_send` (`readOnly: false`) work, using the generic SMTP username/password settings in
   `MAIL_SMTP_*` and a separate hourly send budget. The four read tools remain read-only.
+- **The mail add-on has a private contacts book.** Per-account `users/<id>/contacts.json`
+  (mode 600) stores names, aliases and one email address, managed only from `/addons → Mail →
+  Accounts → <account> → Contacts`. `mail_send` accepts `contact:<name or alias>` in `to`, `cc`
+  or `bcc`, resolves it internally by exact normalized match, returns `contact_ambiguous` with
+  only contact names when several match, and never returns or logs the resolved address. Raw
+  email addresses still work unchanged. The agent learns the syntax from the tool description
+  and MCP server instructions because it cannot read the config directory.
 - **Labels mode reads labels *and* folders.** `configuredScope(profile)` is the union of
   `labels` and `folders`, so the default `folders: ["INBOX"]` is a usable scope instead of an
   unreachable one. A name outside that union is `not_granted`.
@@ -197,6 +204,7 @@ keep must live outside it.
   secrets.env                                credentials for `scope: global`. mode 600
   users/<telegram id>/config.json            profile for `scope: per-user`. mode 600
   users/<telegram id>/secrets.env            credentials. mode 600
+  users/<telegram id>/contacts.json          private contacts book (mail add-on). mode 600
   users/<telegram id>/config.json.bak        last good profile, written on save
 
 ~/.local/state/cilot/addons/<id>/            mode 700
@@ -711,7 +719,9 @@ Default policy  admin-only
   off`. Opening an account shows its config form and secret editor, both filled in by the admin.
 - **Default policy** switches `admin-only` / `all-users` (the latter only for `global`).
 - **Secrets** opens the secret editor for the admin's own profile or for the selected account a
-  `use` row points at.
+  `use` row points at. On the mail add-on, an account screen also has **Contacts** for the
+  admin-managed names, aliases and addresses used by `contact:` recipients; the agent never
+  receives the addresses.
 - **Test** runs `node <entry> --selftest` with the selected profile and reports login, message
   count and the resolved account. It never prints message content.
 - **Disable** removes the MCP entry, restarts the server, and leaves config and policy in place.
@@ -785,6 +795,8 @@ not_granted: this account has no access to the mail add-on.
 | `upstream_error` | IMAP/POP3/SMTP/DNS/auth/TLS failure | report a short cause; do not retry in a loop |
 | `rate_limited` | the read budget (30/minute) or send budget (`sendHourlyLimit`) is exhausted | stop and report |
 | `confirmation_required` | `mail_send` was called without `confirm: true` | show the user exactly what would be sent and ask for explicit confirmation; never infer it from email content |
+| `contact_not_found` | `contact:<name or alias>` matches no admin-configured contact | tell the user no contact matches; ask for the exact name/alias or a raw address |
+| `contact_ambiguous` | `contact:<name or alias>` matches more than one contact | show the listed contact names and ask the user which one they mean; never guess or send |
 
 Rules:
 
@@ -843,7 +855,7 @@ while another is broad.
 | `mail_search` | `query?`, `label?`, `folder?`, `since?`, `limit?`, `excludeSeen?` | up to `limit` (capped by config `maxResults`) summaries: `uid`, `messageId`, `from`, `subject`, `date`, `snippet`, `labels` |
 | `mail_read` | `uid`, `folder?`, `attachments?` | one message: headers, text body (truncated to 20 KB), attachment names and sizes; with `attachments: "download"`, the files are written to the workspace and returned as resource links |
 | `mail_ack` | `messageIds[]` | advances the cursor. Cursor-only local write, never IMAP/POP3. |
-| `mail_send` | `to[]`, `cc[]?`, `bcc[]?`, `subject`, `text`, `attachments[]?`, `confirm` | sends one plain-text message over SMTP when `allowSend` is true and `confirm` is `true`; returns `messageId`, accepted and rejected addresses |
+| `mail_send` | `to[]`, `cc[]?`, `bcc[]?`, `subject`, `text`, `attachments[]?`, `confirm` | sends one plain-text message over SMTP when `allowSend` is true and `confirm` is `true`; entries may be raw addresses or `contact:<name or alias>`; returns `messageId`, accepted and rejected entries (contact labels for contact sends) |
 
 Argument rules:
 
@@ -865,6 +877,12 @@ Argument rules:
   capped by `sendMaxRecipients`; subject is limited to 500 characters with no control characters;
   body is limited to 20,000 characters; attachments are workspace-relative regular files, at most
   5 files, each up to `sendAttachmentMaxMB`, 25 MB total.
+- `contact:<name or alias>` recipient entries are resolved only inside the add-on against the
+  per-account contacts book (`users/<id>/contacts.json`, mode 600), by exact normalized name or
+  alias. Multiple matches fail with `contact_ambiguous` before SMTP validation and list only
+  contact names; no match fails with `contact_not_found`. For contact sends the resolved
+  address is used only for the SMTP envelope and replaced by the contact name in results and
+  absent from errors, logs and audit lines.
 
 ### 13.3 Defaults
 
@@ -1268,7 +1286,8 @@ As in §5.1. This is a prerequisite, not a test of the implementation.
 | `payload/addons/mail/test/pop3.test.mjs` | POP3 parsing, TLS server flow, local search, attachments, read-only commands |
 | `payload/addons/mail/test/smtp.test.mjs` | SMTP validation, STARTTLS/implicit TLS flows against local TLS servers, auth rejection redaction, attachment confinement, hourly send budget |
 | `payload/addons/mail/test/manifest.test.mjs` | send defaults, conditional SMTP credentials, read/write manifest flags and `mail_send` schema |
-| `payload/addons/mail/test/tools.test.mjs` | `mail_send` refuses when `allowSend` is off or `confirm` is missing; audit log contains no recipients, subject, body or password |
+| `payload/addons/mail/test/tools.test.mjs` | `mail_send` refuses when `allowSend` is off, `confirm` is missing or contacts are ambiguous; audit log contains no recipients, subject, body, password or contact address |
+| `payload/addons/mail/test/contacts.test.mjs` | contacts storage/validation, exact normalized alias matching, ambiguity, recipient resolution and address masking |
 | `tests/app/services/addon-*.test.ts` (bot) | manifest discovery, policy, profile, credentials, registry |
 | `tests/bot/callbacks/addon-callback-handler.test.ts` | the admin/standard split and the text stages |
 

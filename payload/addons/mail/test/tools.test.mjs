@@ -125,4 +125,44 @@ describe("mail_send tool guards", () => {
     const raw = fs.readFileSync(path.join(stateRoot, "audit.log"), "utf8");
     assert.doesNotMatch(raw, /alice@example\.com|Confidential|Secret body|top-secret-password/);
   });
+
+  it("refuses ambiguous contacts before any SMTP connection and hides addresses", async () => {
+    writeProfile(true);
+    fs.writeFileSync(
+      path.join(configRoot, "users", "123", "contacts.json"),
+      JSON.stringify({
+        version: 1,
+        contacts: [
+          { name: "Anh T", aliases: ["anh T"], email: "hidden-one@example.com" },
+          { name: "Anh T Market", aliases: ["anh T"], email: "hidden-two@example.com" },
+        ],
+      }),
+    );
+    const { tools } = await import("../dist/tools.js");
+    const send = tools.find((tool) => tool.name === "send");
+    assert.ok(send);
+    await assert.rejects(
+      () =>
+        send.run(
+          { ...args, to: ["contact:anh T"] },
+          { signal: new AbortController().signal },
+        ),
+      (error) => {
+        assert.match(error.message, /^contact_ambiguous:/);
+        assert.match(error.message, /Anh T/);
+        assert.equal(error.message.includes("hidden-one@example.com"), false);
+        assert.equal(error.message.includes("hidden-two@example.com"), false);
+        return true;
+      },
+    );
+    const entries = auditLines();
+    assert.equal(entries.at(-1)?.tool, "mail_send");
+    assert.equal(entries.at(-1)?.ok, false);
+    assert.equal(entries.at(-1)?.code, "contact_ambiguous");
+    const raw = fs.readFileSync(path.join(stateRoot, "audit.log"), "utf8");
+    assert.doesNotMatch(
+      raw,
+      /hidden-one@example\.com|hidden-two@example\.com|alice@example\.com|Secret body/,
+    );
+  });
 });

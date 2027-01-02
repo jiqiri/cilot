@@ -19,7 +19,9 @@ export type AddonErrorCode =
   | "too_large"
   | "upstream_error"
   | "rate_limited"
-  | "confirmation_required";
+  | "confirmation_required"
+  | "contact_not_found"
+  | "contact_ambiguous";
 
 export class AddonError extends Error {
   constructor(

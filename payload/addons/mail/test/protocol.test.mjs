@@ -72,6 +72,19 @@ describe("protocol", () => {
     assert.equal(reply.result.serverInfo.name, "cilot-addon-mail");
   });
 
+  it("returns server instructions when provided", async () => {
+    const frames = [];
+    const protocol = createProtocol(
+      [echoTool],
+      { write: (frame) => frames.push(frame), log: () => {} },
+      "Use contact:<name> for saved contacts.",
+    );
+    await protocol.handleLine(
+      JSON.stringify({ jsonrpc: "2.0", id: 11, method: "initialize", params: {} }),
+    );
+    assert.equal(frames.at(-1).result.instructions, "Use contact:<name> for saved contacts.");
+  });
+
   it("lists tools with their names, descriptions and schemas", async () => {
     const { call } = harness([echoTool]);
     const reply = await call({ jsonrpc: "2.0", id: 2, method: "tools/list" });

@@ -39,6 +39,16 @@ import {
   secretStatus,
   setSecret,
 } from "../../app/services/addon-secret-service.js";
+import {
+  ContactError,
+  addContact,
+  deleteContact,
+  formatContactInput,
+  parseContactInput,
+  readContacts,
+  updateContact,
+  type Contact,
+} from "../../app/services/addon-contacts-service.js";
 import { config } from "../../config.js";
 import { t } from "../../i18n/index.js";
 import { logger } from "../../utils/logger.js";
@@ -48,6 +58,10 @@ import {
   ADDONS_ACCOUNTS,
   ADDONS_CALLBACK_PREFIX,
   ADDONS_CANCEL,
+  ADDONS_CONTACT,
+  ADDONS_CONTACT_DELETE_CONFIRM,
+  ADDONS_CONTACTS,
+  CONTACTS_PAGE_SIZE,
   ADDONS_DEFAULT_CONFIRM,
   ADDONS_DISABLE_CONFIRM,
   ADDONS_ENABLE,
@@ -63,6 +77,11 @@ import {
   buildAccountsText,
   buildAddonsListKeyboard,
   buildAddonsListText,
+  buildContactDeleteConfirmText,
+  buildContactDetailKeyboard,
+  buildContactDetailText,
+  buildContactsKeyboard,
+  buildContactsText,
   buildConfirmKeyboard,
   buildDefaultConfirmText,
   buildDetailKeyboard,
@@ -80,6 +99,7 @@ import {
   buildSecretsKeyboard,
   buildSecretsText,
   summarizeProfileForDisplay,
+  type ContactSource,
 } from "../menus/addon-menu.js";
 import { cancelMenu } from "./feedback.js";
 
@@ -104,13 +124,17 @@ type AddonStage =
   | "field"
   | "secrets"
   | "secret_entry"
+  | "contacts"
+  | "contact"
+  | "contact_delete_confirm"
   | "enable_confirm"
   | "disable_confirm"
   | "default_confirm"
   | "mode_confirm"
   | "await_account_id"
   | "await_field_value"
-  | "await_secret_value";
+  | "await_secret_value"
+  | "await_contact_value";
 
 const VALID_STAGES: readonly AddonStage[] = [
   "list",
@@ -121,6 +145,9 @@ const VALID_STAGES: readonly AddonStage[] = [
   "field",
   "secrets",
   "secret_entry",
+  "contacts",
+  "contact",
+  "contact_delete_confirm",
   "enable_confirm",
   "disable_confirm",
   "default_confirm",
@@ -128,12 +155,14 @@ const VALID_STAGES: readonly AddonStage[] = [
   "await_account_id",
   "await_field_value",
   "await_secret_value",
+  "await_contact_value",
 ];
 
 const TEXT_STAGES: readonly AddonStage[] = [
   "await_account_id",
   "await_field_value",
   "await_secret_value",
+  "await_contact_value",
 ];
 
 interface AddonsMetadata {
@@ -145,6 +174,8 @@ interface AddonsMetadata {
   fieldKey?: string;
   secretKey?: string;
   value?: string;
+  contactIndex?: number;
+  contactSource?: ContactSource;
 }
 
 export type AddonsDeps = Pick<
@@ -171,6 +202,12 @@ export function parseAddonsMetadata(state: unknown): AddonsMetadata | null {
   if (typeof metadata.fieldKey === "string") parsed.fieldKey = metadata.fieldKey;
   if (typeof metadata.secretKey === "string") parsed.secretKey = metadata.secretKey;
   if (typeof metadata.value === "string") parsed.value = metadata.value;
+  if (typeof metadata.contactIndex === "number" && Number.isInteger(metadata.contactIndex)) {
+    parsed.contactIndex = metadata.contactIndex;
+  }
+  if (metadata.contactSource === "a" || metadata.contactSource === "p") {
+    parsed.contactSource = metadata.contactSource;
+  }
   return parsed;
 }
 
@@ -397,6 +434,29 @@ function fieldOf(addon: InstalledAddon, key: string): AddonConfigField | null {
   return addon.manifest?.config?.[key] ?? null;
 }
 
+function contactSourceOf(raw: string | undefined): ContactSource | null {
+  return raw === "a" || raw === "p" ? raw : null;
+}
+
+function contactErrorText(error: ContactError): string {
+  switch (error.code) {
+    case "format":
+      return t("addons.contacts.error.format");
+    case "name":
+      return t("addons.contacts.error.name");
+    case "aliases":
+      return t("addons.contacts.error.aliases");
+    case "email":
+      return t("addons.contacts.error.email");
+    case "limit":
+      return t("addons.contacts.error.limit");
+    case "file":
+      return t("addons.contacts.error.file");
+    case "index":
+      return t("addons.contacts.error.index");
+  }
+}
+
 async function renderField(
   ctx: Context,
   deps: AddonsDeps,
@@ -481,6 +541,140 @@ async function renderSecretEntry(
     addonId: addon.id,
     accountId,
     secretKey: key,
+  });
+}
+
+async function renderContacts(
+  ctx: Context,
+  deps: AddonsDeps,
+  messageId: number,
+  addon: InstalledAddon,
+  accountId: number,
+  source: ContactSource,
+  page: number,
+): Promise<void> {
+  const contacts = await readContacts(addon, accountId);
+  const pages = Math.max(1, Math.ceil(contacts.length / CONTACTS_PAGE_SIZE));
+  const current = Math.min(Math.max(0, Math.floor(page)), pages - 1);
+  await editMenu(
+    ctx,
+    messageId,
+    buildContactsText(accountId, contacts, current),
+    buildContactsKeyboard(addon.id, accountId, source, contacts, current),
+  );
+  setStage(deps, {
+    flow: "addons",
+    stage: "contacts",
+    messageId,
+    addonId: addon.id,
+    accountId,
+    contactSource: source,
+    value: String(current),
+  });
+}
+
+async function renderContact(
+  ctx: Context,
+  deps: AddonsDeps,
+  messageId: number,
+  addon: InstalledAddon,
+  accountId: number,
+  source: ContactSource,
+  index: number,
+): Promise<void> {
+  const contacts = await readContacts(addon, accountId);
+  const contact = contacts[index];
+  if (!contact) {
+    await renderContacts(ctx, deps, messageId, addon, accountId, source, 0);
+    return;
+  }
+  await editMenu(
+    ctx,
+    messageId,
+    buildContactDetailText(contact),
+    buildContactDetailKeyboard(addon.id, accountId, source, index),
+  );
+  setStage(deps, {
+    flow: "addons",
+    stage: "contact",
+    messageId,
+    addonId: addon.id,
+    accountId,
+    contactSource: source,
+    contactIndex: index,
+  });
+}
+
+async function renderContactDeleteConfirm(
+  ctx: Context,
+  deps: AddonsDeps,
+  messageId: number,
+  addon: InstalledAddon,
+  accountId: number,
+  source: ContactSource,
+  index: number,
+): Promise<void> {
+  const contacts = await readContacts(addon, accountId);
+  const contact = contacts[index];
+  if (!contact) {
+    await renderContacts(ctx, deps, messageId, addon, accountId, source, 0);
+    return;
+  }
+  await editMenu(
+    ctx,
+    messageId,
+    buildContactDeleteConfirmText(contact),
+    buildConfirmKeyboard(
+      `${ADDONS_CONTACT_DELETE_CONFIRM}:${addon.id}:${accountId}:${source}:${index}`,
+      `${ADDONS_CONTACT}:${addon.id}:${accountId}:${source}:${index}`,
+    ),
+  );
+  setStage(deps, {
+    flow: "addons",
+    stage: "contact_delete_confirm",
+    messageId,
+    addonId: addon.id,
+    accountId,
+    contactSource: source,
+    contactIndex: index,
+  });
+}
+
+async function renderContactPrompt(
+  ctx: Context,
+  deps: AddonsDeps,
+  messageId: number,
+  addon: InstalledAddon,
+  accountId: number,
+  source: ContactSource,
+  index: number | undefined,
+  contact: Contact | undefined,
+): Promise<void> {
+  const title = t("addons.contacts.title", { account: String(accountId) });
+  const prompt =
+    index === undefined || !contact
+      ? t("addons.contacts.add_prompt")
+      : t("addons.contacts.edit_prompt", { current: formatContactInput(contact) });
+  const back =
+    index === undefined
+      ? `${ADDONS_CONTACTS}:${addon.id}:${accountId}:${source}:0`
+      : `${ADDONS_CONTACT}:${addon.id}:${accountId}:${source}:${index}`;
+  await editMenu(
+    ctx,
+    messageId,
+    `${title}\n\n${prompt}`,
+    new InlineKeyboard()
+      .text(t("addons.menu.back"), back)
+      .text(t("inline.button.cancel"), ADDONS_CANCEL),
+  );
+  setStage(deps, {
+    flow: "addons",
+    stage: "await_contact_value",
+    messageId,
+    addonId: addon.id,
+    accountId,
+    contactSource: source,
+    ...(index === undefined ? {} : { contactIndex: index }),
   });
 }
 
@@ -1019,6 +1213,167 @@ export async function handleAddonsCallback(ctx: Context, deps: AddonsDeps): Prom
       return true;
     }
 
+    if (verb === "contacts") {
+      const addon = await loadAddon(ctx, parts[2] ?? "");
+      if (!addon) return true;
+      if (addon.id !== "mail") {
+        await inactive(ctx);
+        return true;
+      }
+      const accountId = Number(parts[3]);
+      const source = contactSourceOf(parts[4]);
+      const page = Number(parts[5] ?? "0");
+      if (!Number.isInteger(accountId) || !source || !Number.isFinite(page)) {
+        await inactive(ctx);
+        return true;
+      }
+      await ack(ctx);
+      await renderContacts(ctx, deps, messageId, addon, accountId, source, page);
+      return true;
+    }
+
+    if (verb === "contact") {
+      const addon = await loadAddon(ctx, parts[2] ?? "");
+      if (!addon) return true;
+      if (addon.id !== "mail") {
+        await inactive(ctx);
+        return true;
+      }
+      const accountId = Number(parts[3]);
+      const source = contactSourceOf(parts[4]);
+      const index = Number(parts[5]);
+      if (!Number.isInteger(accountId) || !source || !Number.isInteger(index)) {
+        await inactive(ctx);
+        return true;
+      }
+      await ack(ctx);
+      await renderContact(ctx, deps, messageId, addon, accountId, source, index);
+      return true;
+    }
+
+    if (verb === "contactadd") {
+      const addon = await loadAddon(ctx, parts[2] ?? "");
+      if (!addon) return true;
+      if (addon.id !== "mail") {
+        await inactive(ctx);
+        return true;
+      }
+      const accountId = Number(parts[3]);
+      const source = contactSourceOf(parts[4]);
+      if (!Number.isInteger(accountId) || !source) {
+        await inactive(ctx);
+        return true;
+      }
+      await ack(ctx);
+      await renderContactPrompt(
+        ctx,
+        deps,
+        messageId,
+        addon,
+        accountId,
+        source,
+        undefined,
+        undefined,
+      );
+      return true;
+    }
+
+    if (verb === "contactedit") {
+      const addon = await loadAddon(ctx, parts[2] ?? "");
+      if (!addon) return true;
+      if (addon.id !== "mail") {
+        await inactive(ctx);
+        return true;
+      }
+      const accountId = Number(parts[3]);
+      const source = contactSourceOf(parts[4]);
+      const index = Number(parts[5]);
+      if (!Number.isInteger(accountId) || !source || !Number.isInteger(index)) {
+        await inactive(ctx);
+        return true;
+      }
+      const contacts = await readContacts(addon, accountId);
+      const contact = contacts[index];
+      if (!contact) {
+        await ack(ctx);
+        await renderContacts(ctx, deps, messageId, addon, accountId, source, 0);
+        return true;
+      }
+      await ack(ctx);
+      await renderContactPrompt(
+        ctx,
+        deps,
+        messageId,
+        addon,
+        accountId,
+        source,
+        index,
+        contact,
+      );
+      return true;
+    }
+
+    if (verb === "contactdel") {
+      const addon = await loadAddon(ctx, parts[2] ?? "");
+      if (!addon) return true;
+      if (addon.id !== "mail") {
+        await inactive(ctx);
+        return true;
+      }
+      const accountId = Number(parts[3]);
+      const source = contactSourceOf(parts[4]);
+      const index = Number(parts[5]);
+      if (!Number.isInteger(accountId) || !source || !Number.isInteger(index)) {
+        await inactive(ctx);
+        return true;
+      }
+      await ack(ctx);
+      await renderContactDeleteConfirm(
+        ctx,
+        deps,
+        messageId,
+        addon,
+        accountId,
+        source,
+        index,
+      );
+      return true;
+    }
+
+    if (verb === "contactdelconfirm") {
+      const addon = await loadAddon(ctx, parts[2] ?? "");
+      if (!addon) return true;
+      if (addon.id !== "mail") {
+        await inactive(ctx);
+        return true;
+      }
+      const accountId = Number(parts[3]);
+      const source = contactSourceOf(parts[4]);
+      const index = Number(parts[5]);
+      if (!Number.isInteger(accountId) || !source || !Number.isInteger(index)) {
+        await inactive(ctx);
+        return true;
+      }
+      const before = await readContacts(addon, accountId);
+      const removed = before[index];
+      await deleteContact(addon, accountId, index);
+      await ctx
+        .answerCallbackQuery({
+          text: t("addons.contacts.deleted", { name: removed?.name ?? String(index) }),
+        })
+        .catch(() => {});
+      await renderContacts(
+        ctx,
+        deps,
+        messageId,
+        addon,
+        accountId,
+        source,
+        Math.floor(index / CONTACTS_PAGE_SIZE),
+      );
+      return true;
+    }
+
     if (verb === "enable") {
       const addon = await loadAddon(ctx, parts[2] ?? "");
       if (!addon) return true;
@@ -1124,12 +1479,14 @@ export async function handleAddonsCallback(ctx: Context, deps: AddonsDeps): Prom
   } catch (error) {
     logger.error("[Addons] Error handling add-on callback:", error);
     const message =
-      error instanceof AddonConfigError
-        ? t("addons.config.invalid", {
-            field: error.field ?? "config",
-            reason: error.reason,
-          })
-        : t("callback.processing_error");
+      error instanceof ContactError
+        ? contactErrorText(error)
+        : error instanceof AddonConfigError
+          ? t("addons.config.invalid", {
+              field: error.field ?? "config",
+              reason: error.reason,
+            })
+          : t("callback.processing_error");
     await ctx
       .answerCallbackQuery({ text: message.slice(0, 190), show_alert: true })
       .catch(() => {});
@@ -1229,6 +1586,41 @@ export async function handleAddonsTextInput(ctx: Context, deps: AddonsDeps): Pro
       return true;
     }
 
+    if (metadata.stage === "await_contact_value") {
+      const accountId = metadata.accountId;
+      if (accountId === undefined) {
+        clearInteraction(deps, "addons_contact_missing");
+        return true;
+      }
+      const contact = parseContactInput(text);
+      if (metadata.contactIndex === undefined) {
+        const contacts = await addContact(addon, accountId, contact);
+        await ctx.reply(t("addons.contacts.saved"));
+        await renderContacts(
+          ctx,
+          deps,
+          metadata.messageId,
+          addon,
+          accountId,
+          metadata.contactSource ?? "a",
+          Math.floor(Math.max(0, contacts.length - 1) / CONTACTS_PAGE_SIZE),
+        );
+      } else {
+        await updateContact(addon, accountId, metadata.contactIndex, contact);
+        await ctx.reply(t("addons.contacts.saved"));
+        await renderContacts(
+          ctx,
+          deps,
+          metadata.messageId,
+          addon,
+          accountId,
+          metadata.contactSource ?? "a",
+          Math.floor(metadata.contactIndex / CONTACTS_PAGE_SIZE),
+        );
+      }
+      return true;
+    }
+
     // await_secret_value
     const accountId = metadata.accountId;
     const key = metadata.secretKey;
@@ -1248,6 +1640,11 @@ export async function handleAddonsTextInput(ctx: Context, deps: AddonsDeps): Pro
     return true;
   } catch (error) {
     logger.error("[Addons] Error handling add-on text input:", error);
+
+    if (error instanceof ContactError) {
+      await ctx.reply(contactErrorText(error));
+      return true;
+    }
 
     if (error instanceof AddonConfigError) {
       await ctx.reply(

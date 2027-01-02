@@ -8,6 +8,7 @@ import { requireGrant } from "./shared/policy.js";
 import { loadProfile, requiredSecretKeys } from "./shared/profile.js";
 import { loadSecrets, haveAllRequired } from "./shared/secrets.js";
 import { listFoldersFor, mailProtocol, verifySmtpFor } from "./mail/backend.js";
+const SERVER_INSTRUCTIONS = "The admin may store a private contacts book for this mailbox in /addons, outside your workspace. Email addresses in the contacts book are hidden from you and must never be requested or guessed. When the user asks to mail someone by name or nickname without giving a raw address, try `contact:<name or alias>` in mail_send to/cc/bcc before asking for an email address; the add-on resolves it internally and returns only the contact label. Match by exact name or alias. If mail_send returns contact_ambiguous, show the listed contact names to the user and ask which one they mean; never guess or send. If it returns contact_not_found, tell the user no contact matches and ask for the exact configured name or a raw email address. Always show the contact name/alias as the recipient and get the user's explicit confirmation before setting confirm=true. Raw email addresses still work normally.";
 /**
  * Two modes: the MCP server OpenCode starts, and `--selftest`, which `/addons → Test` runs.
  *
@@ -55,7 +56,7 @@ function serve() {
     const protocol = createProtocol(tools, {
         write: (message) => process.stdout.write(`${JSON.stringify(message)}\n`),
         log,
-    });
+    }, SERVER_INSTRUCTIONS);
     const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
     lines.on("line", (line) => {
         const trimmed = line.trim();

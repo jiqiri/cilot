@@ -78,7 +78,7 @@ export interface Protocol {
   abortAll: () => void;
 }
 
-export function createProtocol(tools: Tool[], io: ProtocolIO): Protocol {
+export function createProtocol(tools: Tool[], io: ProtocolIO, instructions?: string): Protocol {
   const byName = new Map(tools.map((tool) => [tool.name, tool]));
   const inFlight = new Map<string, AbortController>();
 
@@ -152,6 +152,7 @@ export function createProtocol(tools: Tool[], io: ProtocolIO): Protocol {
           protocolVersion: typeof requested === "string" ? requested : PROTOCOL_VERSION,
           capabilities: { tools: { listChanged: false } },
           serverInfo: { name: "cilot-addon-mail", version: "1.0.0" },
+          ...(instructions ? { instructions } : {}),
         });
         return;
       }
