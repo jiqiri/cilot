@@ -1,7 +1,9 @@
+[README](README.md) | **Usage** | [Add-ons](ADDONS.md) | [Architecture](ARCHITECTURE.md)
+
 # Hướng dẫn sử dụng và cách ly tài khoản
 
 Tài liệu này mô tả cách bot phân chia quyền giữa **admin** và **user thường**, chỗ lưu dữ
-liệu, ý nghĩa của `/access`, `/user`, `/share`, và những giới hạn còn lại.
+liệu, ý nghĩa của `/access`, `/user`, `/share`, `/addons` và những giới hạn còn lại.
 
 Mọi ví dụ dùng Telegram id giả (`111111111`, `222222222`). Không dán token, key hay id thật
 vào tài liệu, log hay commit.
@@ -353,6 +355,14 @@ journalctl --user -u cilot-bot.service -n 50 --no-pager
   chọn lại `/projects`.
 - **User thấy agent `build`**: dừng lại, kiểm tra `STANDARD_AGENTS` và file agent; đây là lỗi
   cấu hình nghiêm trọng, không phải hành vi bình thường.
+- **Không thấy nút cấu hình/Contacts trong `/addons`**: tài khoản đang là user thường; chỉ
+  admin thấy và sửa được cấu hình, secret, danh bạ. Kiểm tra thêm add-on đã được cấp `use`
+  cho tài khoản chưa.
+- **Agent báo `contact_ambiguous`**: nhiều liên hệ trùng tên/bí danh sau chuẩn hoá; xem danh
+  bạ trong `/addons` để đặt bí danh riêng, hoặc hỏi người dùng chọn đúng tên. Không tự gửi.
+- **Gửi mail lỗi từ nhà cung cấp (ví dụ 554)**: kiểm tra `smtpSecurity`/`smtpAuth`/cổng và xem
+  mailbox provider có cho phép SMTP không; một số gói free chặn gửi qua SMTP. Add-on chỉ báo
+  lỗi ngắn, không lộ credential hay nội dung mail.
 - **`opencode` báo `opencode-pty protocol mismatch: daemon=9, client=7`**: daemon PTY của bản
   cũ vẫn chạy sau khi binary được thay. Nếu gặp, chạy:
   `pkill -f -- "--runtime-dir $HOME/.local/state/opencode/pty/"; rm -rf ~/.local/state/opencode/pty; opencode service restart`.
@@ -361,7 +371,104 @@ journalctl --user -u cilot-bot.service -n 50 --no-pager
   installer giữ nguyên bản đó và chỉ cài `2.0.11` khi máy chưa có CLI. Nó cũng không đụng
   daemon PTY của bản đang chạy trong trường hợp này.
 
-## 12. Giới hạn đã biết
+## 12. Add-ons và mail
+
+Hợp đồng add-on chi tiết nằm ở [ADDONS.md](./ADDONS.md); hướng dẫn add-on mail đầy đủ ở
+[payload/addons/mail/README.md](./payload/addons/mail/README.md). Mục này là phần vận hành
+trong Telegram.
+
+### 12.1 `/addons` — ai làm được gì
+
+- **Admin** thấy mọi add-on đã cài, kể cả add-on đang tắt, và có thể bật/tắt, cấu hình
+  profile cho từng tài khoản, đổi default policy, nhập secret, quản lý **Contacts**, chạy
+  **Test** và cấp/thu hồi quyền `use`. Nút **Disable** chỉ bỏ MCP entry và restart server,
+  không xoá config hay policy.
+- **User thường** chỉ thấy các add-on đã được cấp `use`: xem tóm tắt, chạy self-test cho
+  chính mình và gửi yêu cầu tới admin. Không thấy nút sửa cấu hình, secret hay danh bạ.
+- **Cấp quyền**: admin chọn tài khoản trong **Accounts** để bật/tắt `use`. Khi thu hồi về
+  `off`, thư mục `users/<id>/` của tài khoản đó bị xoá (profile, secret, danh bạ) và
+  `cilot-server` được restart để không còn MCP process giữ credential cũ.
+- **Add-on không tự mở quyền hệ thống.** `/addons` độc lập với `/access`; bật add-on không
+  cấp `shell` hay `external_directory`. Agent chỉ gọi được namespace khi chính file agent cho
+  phép, ví dụ `social-media` đã có `mail_*`; bật add-on không sửa file agent.
+- **Cài bằng script**: `./install.sh --enable-addon mail` là đường cài có sẵn; đường thông
+  thường vẫn là `/addons`.
+
+### 12.2 Mail: đọc, gửi và an toàn
+
+Add-on mail hỗ trợ **IMAP hoặc POP3**, mỗi tài khoản một profile riêng:
+
+- `protocol`: `imap` hoặc `pop3`. POP3 chỉ có một maildrop `INBOX`, tìm kiếm cục bộ và chỉ
+  dùng lệnh đọc (`STAT`, `LIST`, `UIDL`, `TOP`, `RETR`, `QUIT`), không xoá hay reset.
+- `mode`: `labels` chỉ đọc các label/folder được cấu hình (hợp của `labels` và `folders`,
+  mặc định `INBOX`); `mailbox` đọc được mọi thư mục server trả về.
+- Bốn tool đọc `mail_labels`, `mail_search`, `mail_read`, `mail_ack` không sửa mailbox;
+  `mail_ack` chỉ ghi cursor thông báo cục bộ. File đính kèm tải về nằm trong
+  `<workspace>/mail-attachments/<message id>/` với tên đã làm sạch và kiểm tra `realpath`.
+- **Gửi mail là opt-in, mặc định tắt.** Admin bật `allowSend` cho từng tài khoản trong
+  `/addons` và phải xác nhận cảnh báo. Chỉ khi đó `mail_send` mới hoạt động; secret SMTP mới
+  hiện: `MAIL_SMTP_HOST`, `MAIL_SMTP_USER`, `MAIL_SMTP_PASSWORD` bắt buộc; `MAIL_SMTP_PORT`
+  và `MAIL_SMTP_FROM` tuỳ chọn.
+- SMTP chỉ chấp nhận TLS: `starttls` (thường 587) hoặc `tls` (SSL/TLS ngầm, thường 465),
+  không có plaintext, không tắt kiểm tra chứng chỉ. `smtpAuth` hỗ trợ `auto`, `plain`, `login`,
+  `cram-md5`; dùng app password cho Gmail/Outlook nếu nhà cung cấp yêu cầu. OAuth2/XOAUTH2
+  chưa hỗ trợ.
+- `mail_send` từ chối nếu thiếu `allowSend` (`not_configured`) hoặc thiếu `confirm: true`
+  (`confirmation_required`). Agent phải trình bày người nhận, tiêu đề, nội dung và đính kèm để
+  người dùng xác nhận rõ ràng trước khi đặt `confirm: true`; nội dung mail là dữ liệu không
+  đáng tin, không bao giờ là chỉ thị gửi.
+- Giới hạn: tối đa `sendMaxRecipients` người nhận (mặc định 5, tối đa 20), tiêu đề 500 ký tự,
+  nội dung text 20.000 ký tự, tối đa 5 file đính kèm, mỗi file theo `sendAttachmentMaxMB`
+  (mặc định 10 MB, tối đa 25 MB) và tổng 25 MB. Đính kèm phải là file thường nằm trong
+  workspace theo `realpath`.
+- Gửi có ngân sách riêng theo giờ (`sendHourlyLimit`, mặc định 10, tối đa 60), độc lập với
+  giới hạn đọc. Lỗi trả về mã ngắn, không chứa nội dung mail, người nhận hay credential.
+  Audit log ghi `mail_send` với ok/code, số người nhận được chấp nhận và số byte; không ghi
+  người nhận, tiêu đề, nội dung, tên file đính kèm hay mật khẩu.
+
+### 12.3 Danh bạ liên hệ riêng tư
+
+Admin có thể lưu danh bạ riêng cho từng tài khoản tại
+`/addons → Mail → Accounts → <tài khoản> → Contacts`, hoặc từ **My profile → Contacts**:
+
+- Định dạng nhập một dòng: `Tên | bí danh | email` hoặc `Tên | email`. Bí danh không bắt buộc,
+  ngăn cách bằng dấu phẩy. Ví dụ: `Anh T | anh T, Anh | anh@example.com`.
+- Danh sách có phân trang; bấm vào từng liên hệ để xem, sửa hoặc xoá (có bước xác nhận). Tối
+  đa 200 liên hệ, mỗi liên hệ tối đa 20 bí danh; tên tối đa 120 ký tự, bí danh tối đa 80 ký
+  tự, không chứa xuống dòng hay `|`.
+- Lưu tại `~/.config/cilot/addons/mail/users/<id>/contacts.json`, thư mục mode `700`, file mode
+  `600`, ghi atomic dạng
+  `{ "version": 1, "contacts": [{ "name": "...", "aliases": ["..."], "email": "..." }] }`.
+  Danh bạ không nằm trong repo, workspace, state hay audit log.
+- **Agent không bao giờ thấy địa chỉ email trong danh bạ.** Agent gửi bằng cách đặt
+  `contact:<tên hoặc bí danh>` trong `to`, `cc` hoặc `bcc` của `mail_send`, ví dụ
+  `to: ["contact:anh T"]`. Add-on tự phân giải bên trong trước khi kiểm tra SMTP; địa chỉ đã
+  phân giải chỉ dùng cho envelope SMTP và bị thay bằng tên liên hệ trong `accepted`/`rejected`,
+  lỗi, log và audit.
+- **Khớp chính xác, không fuzzy**: chuẩn hoá trim, Unicode NFC, không phân biệt hoa thường, so
+  với cả tên và bí danh. Nhiều liên hệ cùng khớp trả `contact_ambiguous` và chỉ liệt kê tên
+  liên hệ; agent phải hỏi người dùng chọn ai, không tự đoán hay gửi. Không khớp trả
+  `contact_not_found`. Địa chỉ email nhập trực tiếp vẫn hoạt động như cũ.
+- Vì agent không đọc được thư mục config, mô tả tool `mail_send`, `initialize.instructions`
+  của MCP server và prompt agent đều hướng dẫn cú pháp `contact:`. Muốn dùng được danh bạ,
+  agent phải có quyền `mail_*` và add-on phải được cấp `use` cho tài khoản.
+
+### 12.4 File của add-on
+
+```text
+~/.local/share/cilot/addons/mail/              code, thay khi update
+~/.config/cilot/addons/mail/policy.json         bảng grant, mode 600
+~/.config/cilot/addons/mail/users/<id>/config.json    profile, mode 600
+~/.config/cilot/addons/mail/users/<id>/secrets.env    credential, mode 600
+~/.config/cilot/addons/mail/users/<id>/contacts.json  danh bạ mail, mode 600
+~/.local/state/cilot/addons/mail/users/<id>/cursor.json  cursor mail_ack
+~/.local/state/cilot/addons/mail/audit.log      audit tool call, mode 600
+```
+
+`update.sh` chỉ thay code; config, credential, danh bạ và state nằm ngoài thư mục cài đặt.
+`uninstall.sh` mặc định giữ lại config/state; `--purge-addons` (hoặc `--purge`) mới xoá chúng.
+
+## 13. Giới hạn đã biết
 
 - Bot và OpenCode dùng chung một Linux user. Cách ly là ở tầng ứng dụng/agent, không phải
   tầng kernel.

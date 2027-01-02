@@ -1,3 +1,5 @@
+[README](README.md) | [Usage](USAGE.md) | **Add-ons** | [Architecture](ARCHITECTURE.md)
+
 # Cilot add-ons — design and contract
 
 This is the specification for Cilot's add-on system: what an add-on is, how the agent calls it,
@@ -5,14 +7,17 @@ how it is configured, who may use it, and where everything lives on disk. It is 
 the code so the contract is stable, reviewable and does not have to be reverse-engineered from
 an implementation.
 
-Status: **implemented** in **Cilot 1.1.x** with the mail add-on. §21 lists the files;
-"Implementation notes" below records where the code settles a question this document left open.
+Status: **implemented** in **Cilot 1.1.x** with the mail add-on (now 1.3.0: IMAP/POP3,
+opt-in SMTP sending and a private contacts book). §21 lists the files; "Implementation notes"
+below records where the code settles a question this document left open. The Vietnamese
+operator summary is in [USAGE.md](./USAGE.md) §12; the mail add-on's own reference is
+[payload/addons/mail/README.md](./payload/addons/mail/README.md).
 
 The examples use a mail reader, because "read my mail, but only these labels" is the case that
 forces every decision in this document: per-user data, a credential per user, a small config
 surface, and a result the model has to be trusted not to widen.
 
-### Implementation notes (1.1.0)
+### Implementation notes (1.1.0 → mail 1.3.0)
 
 These are the places where the shipped code settles a detail differently from the text below.
 The contract — identity from cwd, `policy.json` as the only authorization record, one MCP
@@ -329,8 +334,8 @@ configuration forms **from the schema**, so adding an add-on does not require bo
 {
   "id": "mail",
   "name": "Mail",
-  "version": "1.2.0",
-  "description": "Read a mailbox over IMAP or POP3, and optionally send mail over SMTP when enabled.",
+  "version": "1.3.0",
+  "description": "Read a mailbox over IMAP or POP3, and optionally send mail over SMTP when enabled, including an admin-managed private contacts book.",
   "entry": "dist/server.js",
   "scope": "per-user",
   "tools": [
@@ -1023,7 +1028,45 @@ Safety controls enforced in code, not only prompts:
 - `--selftest` verifies SMTP connection/login in addition to mailbox access when `allowSend` is
   true.
 
-### 13.7 Example interaction
+### 13.7 Private contacts book
+
+Admins can save recipients for an account without sharing their email addresses with the
+agent. The book is managed only from `/addons`:
+
+- **UI.** On the mail add-on, **Contacts** appears on the admin's own **My profile** screen and
+  on every account screen under **Accounts**. The list is paginated, each contact can be
+  opened, edited or deleted after confirmation, and add/edit use one text line:
+  `Name | aliases | email` or `Name | email` (aliases are optional, comma-separated). Limits:
+  200 contacts, name ≤ 120 characters, ≤ 20 aliases each ≤ 80 characters, no line breaks or
+  `|`; validation errors are localized and never echo an address.
+- **Storage.** `users/<id>/contacts.json` under the add-on config root (mode `0600`, directory
+  `0700`), written atomically:
+  `{ "version": 1, "contacts": [{ "name": "...", "aliases": ["..."], "email": "..." }] }`.
+  The bot is the only writer; the add-on reads the file for each `mail_send` call. Revoking the
+  account's `use` grant removes `users/<id>/` as a whole, deleting contacts with the profile
+  and credentials.
+- **Recipient syntax.** `mail_send` accepts `contact:<name or alias>` entries in `to`, `cc` and
+  `bcc`, mixed freely with raw email addresses. Raw addresses keep their existing behavior.
+  Resolution happens inside the add-on before SMTP validation; `contact:` entries are not
+  passed to the SMTP library as written.
+- **Matching.** Exact normalized match only: trim, Unicode NFC, case-insensitive, against the
+  contact name and every alias. There is no substring or fuzzy matching.
+  - Zero matches → `contact_not_found`.
+  - More than one match → `contact_ambiguous`, listing only the matching contact names (never
+    addresses) so the agent can ask the user which one they mean. No message is sent.
+  - One match → the address goes only into the SMTP envelope; the result reports the contact
+    name/alias.
+- **No address disclosure.** `mail_send` accepted/rejected lists replace resolved contact
+  addresses with the contact name, including in error text, stderr and the audit log. Audit
+  lines keep only ok/code, accepted count and bytes. The agent-facing tool description and MCP
+  `initialize` result carry `instructions` explaining `contact:`, disambiguation, and that
+  addresses must never be requested or guessed; the contacts file itself is outside the agent
+  workspace and unreadable to the standard agent (no shell/external directory).
+- **No listing tool.** Contacts are not a tool. The agent discovers only names in ambiguity
+  errors, and the admin manages the book in Telegram. The manifest `tools` array remains
+  `labels`, `search`, `read`, `ack`, `send`.
+
+### 13.8 Example interaction
 
 > **User:** có mail mới trong label Cilot không?
 >

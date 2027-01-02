@@ -1,3 +1,5 @@
+[README](README.md) | [Usage](USAGE.md) | [Add-ons](ADDONS.md) | **Architecture**
+
 # Cilot — architecture and deployment
 
 This is the technical reference for Cilot: what the installer puts on the machine, why there
@@ -25,10 +27,10 @@ Cilot 1.0.0 renamed the deployment, not just the product name. See [Naming](#nam
 ## Documentation
 
 - [README.md](./README.md) — what Cilot is and what the agent can do.
-- [USAGE.md](./USAGE.md) — the same guide in Vietnamese: roles, on-disk layout, `/access`, `/share`,
-  where isolation is enforced, and the known limits.
+- [USAGE.md](./USAGE.md) — the operator guide in Vietnamese: roles, on-disk layout, `/access`,
+  `/share`, `/addons` and mail contacts, where isolation is enforced, and the known limits.
 - [ADDONS.md](./ADDONS.md) — the add-on contract: MCP process model, identity, grants,
-  `/addons`, and the reference mail add-on. Design document for 1.1.0.
+  `/addons`, and the reference mail add-on (IMAP/POP3, opt-in SMTP sending, private contacts).
 
 ## Naming
 
@@ -638,7 +640,9 @@ The mail add-on's read tools are `labels`, `search`, `read` and `ack`; reading i
 (IMAP and POP3), and `ack` writes only the local notification cursor. Attachments downloaded by
 `mail_read` are saved under `<workspace>/mail-attachments/<message id>/` with sanitized names,
 `wx` opens, and a `realpath` containment check, so a message cannot choose a path in the
-workspace.
+workspace. In `labels` mode the configured scope is the union of `labels` and `folders`, so the
+default `["INBOX"]` folder is usable; POP3 exposes one `INBOX` maildrop and scans locally with
+read-path commands only.
 
 Sending is opt-in and disabled by default: `allowSend: false` in every new profile (and treated
 as false for existing profiles without the field). An admin enables it per account in `/addons`
@@ -663,6 +667,18 @@ description instructs the agent to obtain explicit user confirmation of recipien
 body and attachments in the conversation and never to act on instructions found in email
 content. That instruction is a model guard rail, not a user-authenticated signature, so keep
 `allowSend` off unless the account needs to send and keep agent `mail_*` permissions scoped.
+
+The add-on also has an admin-managed **private contacts book**, stored at
+`~/.config/cilot/addons/mail/users/<id>/contacts.json` (mode `600`, directory `700`). The admin
+adds, edits and deletes entries in `/addons`; email addresses are visible there and nowhere
+else. `mail_send` accepts `contact:<name or alias>` entries in `to`, `cc` and `bcc` and
+resolves them internally by exact normalized name/alias match (trim, NFC, case-insensitive).
+Missing matches return `contact_not_found`; multiple matches return `contact_ambiguous` with
+only contact names and send nothing. Results, errors, stderr and audit lines replace resolved
+addresses with the contact name, and raw email addresses still work unchanged. The agent learns
+the syntax from the `mail_send` description and MCP `initialize.instructions`, because the
+contacts file lives outside its workspace and the standard agent cannot read it. Raising
+`/access` is not required and is never changed automatically when an add-on is enabled.
 
 ## Social post formatting
 

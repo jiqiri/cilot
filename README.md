@@ -9,6 +9,10 @@
   Chat once, and it writes code, edits files, runs commands, makes images and schedules posts.
 </p>
 
+<p align="center">
+  <b>README</b> | <a href="./USAGE.md">Usage</a> | <a href="./ADDONS.md">Add-ons</a> | <a href="./ARCHITECTURE.md">Architecture</a>
+</p>
+
 Cilot turns a Telegram chat into a remote control for an autonomous
 [OpenCode](https://opencode.ai) agent. There is no web dashboard and no public port: the
 service binds to `127.0.0.1`, and Telegram is the interface. Each chat is a real agent with a
@@ -85,26 +89,34 @@ plain Facebook post and a formatted WordPress article without a global switch.
   block is appended to every persona so replies stay short, plain and free of tool narration.
 - **Per-account settings** — agent, model, project, session, TTS, streaming and output mode
   are stored per Telegram id, so two people on one bot never move each other's state.
-- **13 interface languages** — including Vietnamese, with more added by dropping one file.
+- **14 interface languages** — including Vietnamese, with more added by dropping one file.
 
 ### Add tools without touching the bot
 
 - **Add-ons** are MCP servers the agent can call, configured from `/addons`. Mail is the first
-  one: search labels or a whole mailbox and read a message with its attachments (IMAP/POP3,
-  read-only), with optional SMTP sending disabled by default and enabled per account by an
-  admin.
+  one: read a mailbox over IMAP or POP3, search labels/folders or the whole mailbox, and read a
+  message with its attachments. Reading is read-only.
+- **Sending is optional and off by default.** An admin can enable SMTP sending per account in
+  `/addons`; the agent must still ask for explicit confirmation before each send. Connections
+  are TLS-only, sends are rate-limited, and attachments are confined to the workspace.
+- **Private contacts book.** An admin can save names, aliases and email addresses for an
+  account in `/addons`. The agent sends with `contact:<name or alias>` and never sees or
+  receives the stored email address; ambiguous or missing matches return a clear error instead
+  of guessing. Raw email addresses keep working unchanged.
 - **The admin configures everything.** Accounts use an add-on; they never set their own scope,
-  limits or password. A standard account sees only the add-ons it was granted, can run the
-  self-test and can ask an admin for a change.
+  limits, password or contacts. A standard account sees only the add-ons it was granted, can
+  run the self-test and can ask an admin for a change.
 - **One process per account.** An add-on derives the account from its workspace, re-reads the
   grant on every call, and keeps one profile and one credential per Telegram id. Revoking a
-  grant deletes that profile and restarts the server.
-- **Nothing lives in the repo.** Code sits under the install root, configuration and
-  credentials under `~/.config/cilot/addons/`, cursors and the audit log under
+  grant deletes that profile, credentials and contacts, and restarts the server.
+- **Nothing lives in the repo.** Code sits under the install root, configuration, credentials
+  and contacts under `~/.config/cilot/addons/`, cursors and the audit log under
   `~/.local/state/cilot/addons/`. `install.sh --enable-addon mail` is the scripted path, and
   `/addons` is the normal one.
 
-Contract and threat model: [ADDONS.md](./ADDONS.md).
+Add-on details, contract and threat model: [ADDONS.md](./ADDONS.md). Mail add-on reference:
+[payload/addons/mail/README.md](./payload/addons/mail/README.md). Vietnamese operator guide:
+[USAGE.md](./USAGE.md).
 
 ### Share a machine, not files
 
@@ -297,7 +309,7 @@ and [USAGE.md](./USAGE.md) (Vietnamese).
 ├── payload/
 │   ├── cilot/                  the bot source, built with npm
 │   ├── postiz-agent/           the social-media agent and provider skills
-│   ├── addons/mail/            the IMAP/POP3 read + opt-in SMTP send mail add-on, built output included
+│   ├── addons/mail/            IMAP/POP3 read + opt-in SMTP send + private contacts book, built output included
 │   └── personas/               starter persona templates
 └── tools/                      installer helpers
 ```
